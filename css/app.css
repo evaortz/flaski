@@ -4376,3 +4376,19 @@ body.pg-selecting #pgBlocks .nb-grip{visibility:hidden}
 :root[data-theme="dark"] .kb-type.is-open{background:#262B55;color:#A9B3FF}
 :root[data-theme="dark"] .rv-gap:not(.g1):not(.g2):not(.g3):not(.g4):empty{background:#262B55}
 :root[data-theme="dark"] .pg-chip{border-color:var(--line-strong)}
+
+/* ===== Editor de apuntes · los menús «/» y «[[»: una tarjeta flotante con los tipos por grupos ===== */
+.blk-menu.sl-menu{padding:6px;border-radius:18px;max-height:340px;overflow-y:auto;box-shadow:0 12px 32px rgba(22,24,58,.18)}
+.blk-menu.sl-menu.on-kb{position:fixed;left:8px;right:8px;top:auto!important;width:auto!important;bottom:calc(var(--kb,0px) + 60px);max-height:260px;z-index:58}
+.sl-h{margin:8px 8px 4px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.sl-h:first-child{margin-top:4px}
+.blk-item.sl-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 8px;border-radius:12px}
+.sl-row .bk-ic{width:30px;height:30px;border-radius:9px;font-size:16px}
+.sl-n{flex:1;min-width:0;display:flex;flex-direction:column;font-size:15px;color:var(--fg);text-align:left}
+.sl-n b{color:var(--accent);font-weight:700}
+.sl-n small{font-size:12px;color:var(--muted)}
+.sl-row kbd{font:inherit;font-family:var(--mono);font-size:12.5px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 6px}
+.sl-hint{margin:6px 8px 4px;font-size:12.5px;color:var(--muted)}
+.sl-hint kbd{font:inherit;font-family:var(--mono);border:1px solid var(--line);border-radius:5px;padding:0 4px}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .sl-n b{color:var(--accent-ink)}}
+:root[data-theme="dark"] .sl-n b{color:var(--accent-ink)}

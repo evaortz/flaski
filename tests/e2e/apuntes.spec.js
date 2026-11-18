@@ -11,7 +11,7 @@ const block = (page, i) => page.locator('#pgBlocks .nb').nth(i);
 // «+ Bloque» y elegir el tipo en el menú
 async function addBlock(page, type) {
   await page.locator('[data-act="block-menu"]').click();
-  await page.locator(`#blockMenu [data-block-type="${type}"]`).click();
+  await page.locator(`#blockMenu [data-block-type="${type}"]`).last().click();   // (los que más usas salen también arriba)
 }
 // Escribe en el bloque que se está editando
 const type = (page, text) => page.locator('[data-block-input]').pressSequentially(text);

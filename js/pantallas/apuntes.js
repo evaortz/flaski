@@ -24,7 +24,7 @@ import { go } from '../app.js';
 
 import { TBL_EMPTY, placeTblHandles, tblAlign, editTable, commitTable, tablePaste, tableAction } from './apuntes-tablas.js';
 import { endSugReview } from './apuntes-revisar.js';
-import { drawKbBar, typingBlock, quickStart, quickMove, quickEnd, quickCancel, convertHTML, allBlocksHTML, kindOf } from './apuntes-barra.js';
+import { drawKbBar, typingBlock, quickStart, quickMove, quickEnd, quickCancel, convertHTML, allBlocksHTML, kindOf, kindTile, KINDS, GROUPS } from './apuntes-barra.js';
 import { suggestFor, openSuggestions, scheduleSugMarks } from './sugerencias.js';
 import { sentences, plainText } from '../suggest.js';
 import { canRead } from './ja-leer.js';
@@ -1080,10 +1080,14 @@ export function gotoBlock(id) {
 /* ---------- Enlaces entre apuntes: [[Título]] ---------- */
 const findPageByTitle = t => [...S.pages.values()].find(p => sameTitle(p.title || '', t)) || [...S.pages.values()].find(p => sameTitle(pageTitle(p), t));
 export function openWiki(title) {
-  const t = String(title || '').trim();
+  const [t, sec] = String(title || '').split('#').map(x => x.trim());
   if (!t) return;
   const target = findPageByTitle(t);
-  if (target) return go('page', { pageId: target.id });
+  if (target) {
+    const h = sec && pageHeads(target).find(x => sameTitle(toPlain(x.text), sec));
+    if (h) S.focusBlock = h.id;
+    return go('page', { pageId: target.id });
+  }
   // Como en Obsidian: si no existe, se crea (en la misma carpeta)
   const here = curPage();
   newPage({ title: t, folder: here ? pageFolder(here) : undefined });
@@ -1095,19 +1099,30 @@ export function wikiCheck(ed) {
   const caret = ed.selectionStart, before = ed.value.slice(0, caret);
   const m = /\[\[([^[\]|\n]{0,60})$/.exec(before);
   if (!m || ed.selectionEnd !== caret) return closeWikiMenu();
-  const q = m[1], fq = fold(q.trim());
-  const pages = [...S.pages.values()].filter(p => p.id !== S.pageId && (!fq || fold(pageTitle(p)).includes(fq)))
-    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || ''))).slice(0, 8);
-  const items = pages.map(p => ({ title: p.title?.trim() || pageTitle(p), icon: p.icon }));
-  if (q.trim() && !items.some(x => sameTitle(x.title, q))) items.push({ title: q.trim(), create: true });
-  if (!items.length) return closeWikiMenu();
+  const q = m[1], hash = q.indexOf('#');
+  let items;
+  if (hash >= 0) {
+    // «Apunte#Apartado»: los apartados de ese apunte
+    const target = findPageByTitle(q.slice(0, hash).trim()), fs = fold(q.slice(hash + 1).trim());
+    items = target ? pageHeads(target).filter(h => !fs || fold(toPlain(h.text)).includes(fs)).slice(0, 8)
+      .map(h => ({ title: `${target.title?.trim() || pageTitle(target)}#${toPlain(h.text).trim()}`, label: toPlain(h.text).trim(), icon: target.icon, where: target.title?.trim() || pageTitle(target), head: true })) : [];
+  } else {
+    const fq = fold(q.trim());
+    const pages = [...S.pages.values()].filter(p => p.id !== S.pageId && (!fq || fold(pageTitle(p)).includes(fq)))
+      .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || ''))).slice(0, 8);
+    items = pages.map(p => ({ title: p.title?.trim() || pageTitle(p), icon: p.icon, where: pageFolder(p) ? folderPath(S.folders, pageFolder(p)).map(f => f.name).join(' › ') : '' }));
+    if (q.trim() && !items.some(x => sameTitle(x.title, q))) items.push({ title: q.trim(), create: true });
+  }
+  if (!items.length && hash < 0) return closeWikiMenu();
   const same = S.wiki && S.wiki.start === m.index && S.wiki.blockId === ed.dataset.blockInput;
   S.wiki = { blockId: ed.dataset.blockInput, start: m.index, items, i: same ? Math.min(S.wiki.i, items.length - 1) : 0 };
   let el = $('#wikiMenu');
   if (!el) { el = document.createElement('div'); el.id = 'wikiMenu'; el.className = 'blk-menu'; el.setAttribute('role', 'listbox'); el.setAttribute('aria-label', 'Enlazar a un apunte'); document.body.appendChild(el); }
-  el.innerHTML = `<p class="ops-h">Enlazar a un apunte</p>${items.map((x, k) => `<button type="button" class="blk-item" role="option" aria-selected="${k === S.wiki.i}" data-wiki-pick="${k}">
-    <span class="blk-glyph" aria-hidden="true">${x.create ? icon('plus', { size: 15 }) : x.icon ? esc(x.icon) : icon('file-text', { size: 15 })}</span>
-    <span class="blk-txt"><b>${x.create ? `Crear «${esc(x.title)}»` : esc(x.title)}</b></span></button>`).join('')}`;
+  el.classList.add('sl-menu');
+  el.innerHTML = `<p class="sl-h">Enlazar a un apunte</p>${items.map((x, k) => `<button type="button" class="blk-item sl-row" role="option" aria-selected="${k === S.wiki.i}" data-wiki-pick="${k}">
+    <span class="bk-ic bk-${x.create ? 'more' : 'write'}" aria-hidden="true">${x.create ? icon('plus', { size: 16 }) : x.icon ? esc(x.icon) : icon(x.head ? 'heading-2' : 'file-text', { size: 16 })}</span>
+    <span class="sl-n">${x.create ? `＋ Crear el apunte «${esc(x.title)}»` : `${hlName(x.label || x.title, x.head ? q.slice(hash + 1).trim() : q.trim())}${x.where ? `<small>${esc(x.where)}</small>` : ''}`}</span></button>`).join('')}
+    <p class="sl-hint">Escribe <kbd>#</kbd> después del nombre para enlazar un apartado</p>`;
   el.hidden = false;
   const r = getSelection()?.rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : ed.getBoundingClientRect();
   const w = Math.min(300, innerWidth - 16), h = Math.min(el.scrollHeight, 340);
@@ -1260,7 +1275,7 @@ export function blockKey(e) {
   // Menú de bloques abierto (/): las flechas lo recorren, Enter elige, Esc lo cierra
   if (S.blockMenu?.blockId === b.id && !$('#blockMenu')?.hidden) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); return moveBlockMenu(e.key === 'ArrowDown' ? 1 : -1); }
-    if (e.key === 'Enter' || e.key === 'Tab') { const it = blockMenuItems()[S.blockMenu.i]; if (it) { e.preventDefault(); return retypeBlock(b, it.type); } }
+    if (e.key === 'Enter' || e.key === 'Tab') { const it = blockMenuItems()[S.blockMenu.i]; if (it) { e.preventDefault(); countBlockUse(it.type); return retypeBlock(b, it.type); } }
     if (e.key === 'Escape') { e.preventDefault(); return closeBlockMenu(); }
   }
   // Lista de apuntes para enlazar abierta ([[)
@@ -1610,9 +1625,29 @@ const GLYPH = { p: 'Aa', h1: 'H1', h2: 'H2', h3: 'H3', li: '•', ol: '1.', todo
 export const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 // El dibujo de cada tipo de bloque en los menús (imagen y destacado, con iconos de la app)
 const glyph = t => (t === 'img' ? icon('image', { size: 16 }) : t === 'callout' ? icon('lightbulb', { size: 16 }) : esc(GLYPH[t]));
+const MD = { h1: '#', h2: '##', h3: '###', li: '-', ol: '1.', todo: '[ ]', quote: '>', code: '```', hr: '---' };
+const USE_KEY = 'flaski-bloques-uso';
+const usage = () => { try { return JSON.parse(localStorage.getItem(USE_KEY) || '{}'); } catch { return {}; } };
+export function countBlockUse(type) { const u = usage(); u[type] = (u[type] || 0) + 1; try { localStorage.setItem(USE_KEY, JSON.stringify(u)); } catch { /* sin almacenamiento */ } }
+// Los tipos en el orden en que salen (con «Los que más usas» delante si no se filtra): [{ type, sec }]
 function blockMenuItems() {
-  const q = fold(S.blockMenu?.q);
-  return BLOCK_MENU.filter(it => !q || fold(it.label + ' ' + it.keys).includes(q));
+  const q = fold(S.blockMenu?.q || '');
+  const keysOf = t => { const m = BLOCK_MENU.find(x => x.type === t); return `${kindOf(t).name} ${m?.label || ''} ${m?.keys || ''}`; };
+  const all = KINDS.filter(k => BLOCK_MENU.some(m => m.type === k.type));
+  // Filtrando: primero los nombres que empiezan por lo escrito («/ta» → Tabla); si no hay, lo que lo lleve en sus palabras
+  if (q) {
+    const starts = all.filter(k => fold(k.name).split(/\s+/).some(w => w.startsWith(q)));
+    return (starts.length ? starts : all.filter(k => fold(keysOf(k.type)).includes(q))).map(k => ({ type: k.type, sec: '' }));
+  }
+  const u = usage(), top = Object.keys(u).filter(t => all.some(k => k.type === t)).sort((a, b) => u[b] - u[a]).slice(0, 4);
+  const fav = (top.length ? top : ['p', 'h2', 'li', 'todo']).map(t => ({ type: t, sec: 'Los que más usas' }));
+  return [...fav, ...GROUPS.flatMap(g => all.filter(k => k.group === g.id).map(k => ({ type: k.type, sec: g.name })))];
+}
+// El nombre con las letras que coinciden con lo escrito, en negrita
+function hlName(name, q) {
+  const f = fold(q || '');
+  const i = f ? fold(name).indexOf(f) : -1;
+  return i < 0 ? esc(name) : `${esc(name.slice(0, i))}<b>${esc(name.slice(i, i + f.length))}</b>${esc(name.slice(i + f.length))}`;
 }
 // mode: 'slash' (cambia el bloque donde se escribe «/») · 'append' (añade uno al final)
 export function openBlockMenu({ mode, blockId = null, q = '', anchor }) {
@@ -1623,15 +1658,25 @@ export function openBlockMenu({ mode, blockId = null, q = '', anchor }) {
   const items = blockMenuItems();
   if (!items.length) { el.hidden = true; return; }
   S.blockMenu.i = Math.min(S.blockMenu.i, items.length - 1);
-  el.innerHTML = items.map((it, k) => `<button type="button" class="blk-item" role="option" aria-selected="${k === S.blockMenu.i}" data-block-type="${it.type}">
-    <span class="blk-glyph" aria-hidden="true">${glyph(it.type)}</span>
-    <span class="blk-txt"><b>${esc(it.label)}</b><small>${esc(it.hint)}</small></span>${it.md ? `<kbd>${esc(it.md)}</kbd>` : ''}</button>`).join('');
+  el.classList.add('sl-menu');
+  let sec = null;
+  el.innerHTML = items.map((it, k) => {
+    const kd = kindOf(it.type), h = it.sec !== sec ? (sec = it.sec, it.sec ? `<p class="sl-h">${esc(it.sec)}</p>` : '') : '';
+    return `${h}<button type="button" class="blk-item sl-row" role="option" aria-selected="${k === S.blockMenu.i}" data-block-type="${it.type}">${kindTile(kd, 16)}
+      <span class="sl-n">${hlName(kd.name, S.blockMenu.q)}</span>${MD[it.type] ? `<kbd>${esc(MD[it.type])}</kbd>` : ''}</button>`;
+  }).join('');
   el.hidden = false;
-  // Debajo de donde se escribe; si no cabe, encima
-  const r = anchor.getBoundingClientRect(), h = Math.min(el.scrollHeight, 340), w = Math.min(300, innerWidth - 16);
-  el.style.width = w + 'px';
-  el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
-  el.style.top = (r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+  // En el móvil con el teclado abierto: una tarjeta encima de la barra del teclado (sin tapar la línea donde escribes).
+  // Si no, debajo de donde se escribe; si no cabe, encima
+  const onKb = document.body.classList.contains('pg-typing');
+  el.classList.toggle('on-kb', onKb);
+  if (onKb) { el.style.left = el.style.top = el.style.width = ''; }
+  else {
+    const r = anchor.getBoundingClientRect(), h = Math.min(el.scrollHeight, 340), w = Math.min(320, innerWidth - 16);
+    el.style.width = w + 'px';
+    el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    el.style.top = (r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+  }
   el.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
 }
 function moveBlockMenu(d) {
@@ -1646,6 +1691,7 @@ export function closeBlockMenu() { S.blockMenu = null; const el = $('#blockMenu'
 export function chooseBlockType(type) {
   const p = curPage(), m = S.blockMenu;
   if (!p || !m) return;
+  countBlockUse(type);
   if (m.mode === 'slash') { const b = p.blocks.find(x => x.id === m.blockId); if (b) retypeBlock(b, type); return; }
   // Al final: se aprovecha el último bloque si es un párrafo vacío
   const open = document.querySelector('[data-block-input]');
