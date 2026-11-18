@@ -132,17 +132,20 @@ test('capturas de los apuntes @ambos', async ({ page, seed }, info) => {
   await step('editando-codigo', async () => { const b = page.locator('#pgBlocks .nb-code').first(); await b.scrollIntoViewIfNeeded(); await b.locator('.nb-text').click(); });
   await step('icono-del-destacado', async () => { const c = page.locator('[data-callout-icon]').first(); await c.scrollIntoViewIfNeeded(); await c.click({ force: true }); });
 
-  await step('buscar', async () => { await page.locator('[data-act="find"]').click(); await page.keyboard.type('tipos'); });
-  await step('buscar-y-reemplazar', async () => { await page.locator('[data-act="find"]').click(); await page.keyboard.type('tipos'); await page.locator('[data-act="find-rep"]').click(); });
+  await step('buscar', async () => { await page.locator('[data-act="page-menu"]').click(); await page.locator('[data-act="page-find"]').click(); await page.keyboard.type('tipos'); });
+  await step('buscar-y-reemplazar', async () => { await page.locator('[data-act="page-menu"]').click(); await page.locator('[data-act="page-find"]').click(); await page.keyboard.type('tipos'); await page.locator('[data-act="find-rep"]').click(); });
   await step('indice', async () => { const b = page.locator('[data-act="toc"]'); if (await b.isVisible()) await b.click(); });
   await step('mas-opciones', async () => { await page.locator('[data-act="page-menu"]').click(); });
-  await step('formato-y-atajos', async () => { await page.locator('[data-act="notes-help"]').click(); });
-  await step('sugerir-preguntas', async () => { await page.locator('.pg-top [data-act="suggest-cards"]').click(); await page.waitForTimeout(600); });
-  await step('icono-del-apunte', async () => { await page.locator('[data-act="page-icon"]').first().click(); });
-  await step('etiquetas', async () => { await page.locator('[data-act="page-tags"]').click(); });
-  await step('lista-del-apunte', async () => { await page.locator('#pgDeck').focus(); });
+  await step('detalles', async () => { await page.locator('[data-act="page-menu"]').click(); await page.locator('[data-act="page-details"]').click(); });
+  await step('formato-y-atajos', async () => { await page.locator('[data-act="page-menu"]').click(); await page.locator('#sheet [data-act="notes-help"]').click(); });
+  await step('sugerir-preguntas', async () => { await page.locator('[data-act="page-menu"]').click(); await page.locator('#sheet [data-act="suggest-cards"]').click(); await page.waitForTimeout(600); });
+  await step('icono-del-apunte', async () => { await page.locator('[data-act="page-menu"]').click(); await page.locator('[data-act="page-details"]').click(); await page.locator('#sheet [data-act="page-icon"]').click(); });
+  await step('etiquetas', async () => { await page.locator('[data-act="page-menu"]').click(); await page.locator('[data-act="page-details"]').click(); await page.locator('#sheet [data-act="page-tags"]').click(); });
+  await step('modo-leer', async () => { await page.locator('[data-act="pg-mode"][data-mode="read"]').click(); });
+  await step('al-bajar', async () => { await blockWith('Los bancos').scrollIntoViewIfNeeded(); await page.evaluate(() => scrollBy(0, 120)); });
+  await page.locator('.pg-pencil').click();
   await step('apartado-plegado', async () => { const b = blockWith('La cadena'); await b.hover(); await b.locator('.nb-fold').click({ force: true }); });
-  await step('modo-repasar', async () => { await page.locator('[data-act="pg-mode"]').last().click(); await page.waitForTimeout(400); });
+  await step('modo-repasar', async () => { await page.locator('[data-act="pg-mode"][data-mode="review"]').click(); await page.waitForTimeout(400); });
   await step('apunte-nuevo-vacio', async () => {
     await page.evaluate(async () => { const { newPage } = await import('/js/pantallas/apuntes.js'); newPage(); });
     await page.waitForTimeout(400);

@@ -4065,3 +4065,58 @@ body.in-study:has(#net:not([hidden])) .studybar .sb-info .where{visibility:hidde
 .ent-done .ent-done-q{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;min-width:0}
 /* «Rellena los campos…» de la vista previa del editor: 4,5:1 también en oscuro (el --faint de la tanda no llega) */
 .pv-empty{color:color-mix(in srgb,#FFFFFF 86%,var(--session))}
+
+/* ===== Editor de apuntes · cabecera corta (volver, «…», «Estudiar · N»), Leer · Escribir · Repasar y el «…» ===== */
+.pg-top,.pg-top.is-review{position:sticky;top:0;z-index:12;background:var(--bg);flex-wrap:nowrap;gap:4px;
+  padding-top:calc(env(safe-area-inset-top,0px) + 4px);padding-bottom:4px;margin-top:calc(-4px - env(safe-area-inset-top,0px))}
+.pg-top.is-scrolled{box-shadow:0 1px 0 var(--line)}
+.pg-top .pg-study{flex:none;background:var(--accent);border-color:transparent;min-height:40px;height:40px;margin-bottom:3px;padding:0 18px;white-space:nowrap}
+.pg-top .pg-more{width:44px;height:44px;min-width:44px;border-color:transparent;background:transparent;color:var(--accent)}
+.pg-back{border:0;background:transparent;color:var(--accent);margin-left:-8px}
+.pg-where{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;flex:1 1 auto;min-width:0;height:44px;
+  border:0;background:transparent;padding:0 4px;text-align:left;font:inherit;color:var(--accent)}
+.pg-where[hidden]{display:none}
+.pg-where:not([hidden]) + .spacer{display:none}
+.pg-where small{font-size:11px;line-height:14px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-where small[hidden]{display:none}
+.pg-where span{display:flex;align-items:center;gap:4px;max-width:100%;min-width:0}
+.pg-where b{font-family:var(--font-head);font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pg-where .lu{flex:none}
+.pg-where.no-toc .lu{display:none}
+.pg-head{margin-top:2px;gap:0;width:100%}
+.pg-titlerow{display:flex;align-items:flex-start;gap:8px;width:100%}
+.pg-titlerow .pg-icon{flex:none;font-size:32px;line-height:1.3;padding:4px 0 0;margin:0}
+.pg-moderow{display:flex;align-items:center;gap:8px;width:100%;margin:2px 0 10px}
+.pg-moderow .pg-mode .seg-b{min-width:0;padding:0 12px}
+.pg-tocbtn{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--soft);color:var(--accent);display:grid;place-items:center;padding:0}
+.pg-tocbtn[hidden]{display:none}
+.pg-mapback{margin:0 0 10px}
+.pg-mapback .small-btn{display:inline-flex;align-items:center;gap:4px}
+/* Leer: solo el texto (sin preguntas en el margen, asas ni sugerencias) y el lápiz para pasar a Escribir */
+.pg-body.is-read :is(.nb-cards,.nb-bar,.nb-grip,.nb-sec,.nb-sugdot,.nb-del){display:none}
+.pg-body.is-read [data-edit-block]{cursor:auto}
+.pg-pencil{position:fixed;right:18px;bottom:calc(var(--nav-h) + 32px + env(safe-area-inset-bottom,0px));z-index:11;width:52px;height:52px;border:0;border-radius:50%;
+  background:var(--bg);color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--line-strong),0 6px 16px rgba(31,42,138,.14);display:grid;place-items:center;padding:0}
+@media (min-width:960px){.pg-pencil{bottom:28px;right:28px}}
+/* Móvil: «volver» en vez de la ruta, y deshacer y rehacer solo cuando hay algo que deshacer */
+@media (max-width:899px){
+  .pg-top .crumbs{display:none}
+  .pg-hist:not(:has(button:enabled)),.pg-top.is-scrolled .pg-hist{display:none}
+}
+@media (min-width:900px){
+  .pg-back,.pg-where{display:none!important}
+  .pg-where + .spacer{display:block!important}
+}
+/* El «…» del apunte: tres grupos */
+.pm{display:flex;flex-direction:column}
+.pm-h{margin:10px 0 2px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.pm-h:first-child{margin-top:0}
+.pm-list{list-style:none;margin:0;padding:0}
+.pm-row{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:0 4px;border:0;border-radius:10px;background:transparent;
+  font:inherit;font-size:15px;color:var(--fg);text-align:left}
+.pm-row:hover{background:var(--hover)}
+.pm-row > .lu{flex:none;color:var(--accent)}
+.pm-row .pm-l{flex:1 1 auto;min-width:0}
+.pm-row small{flex:0 1 auto;font-size:13px;color:var(--muted);text-align:right;min-width:0}
+.pm-row.danger,.pm-row.danger > .lu{color:var(--red-ink)}
+.pg-dicon{width:56px;height:56px;border:0;border-radius:14px;background:var(--soft);font-size:30px;line-height:1;display:grid;place-items:center;color:var(--accent);padding:0}

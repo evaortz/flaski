@@ -138,10 +138,10 @@ test('salir de Repasar a mitad con fallos que no son pregunta: se proponen como 
   await expect(page.locator('#sheetBody')).toContainText('«Manzanares»');
 });
 
-test('Repasar: se sale con «✕ Salir de repasar», con el botón atrás y la barra «Escribir | Repasar» sigue a la vista al bajar @ambos', async ({ page, seed }) => {
+test('Repasar: se sale con «✕ Salir de repasar» y con el botón atrás; al bajar, «Salir de repasar» sigue a la vista @ambos', async ({ page, seed }) => {
   const long = Array.from({ length: 40 }, (_, i) => `Frase ${i + 1} con **dato ${i + 1}** para repasar.`).join('\n\n');
   await notes(page, seed, `# Largo\n\n${long}`);
-  const write = page.locator('.pg-top [data-act="pg-mode"][data-mode="write"]');
+  const write = page.locator('.pg-mode [data-mode="write"]');
   // ✕ Salir de repasar (en el panel de «Destapar» en el móvil; en el panel de al lado en el ordenador)
   await page.locator('[data-act="pg-mode"][data-mode="review"]').click();
   await page.locator('.rv-quit:visible').click();
@@ -152,7 +152,6 @@ test('Repasar: se sale con «✕ Salir de repasar», con el botón atrás y la b
   await expect(page.locator('.rv-gap')).toHaveCount(40);
   await page.locator('.rv-gap').last().scrollIntoViewIfNeeded();
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(400);
-  await expect(write).toBeInViewport();
   await expect(page.locator('.rv-quit:visible')).toBeInViewport();
   // El botón atrás sale de Repasar y se queda en el apunte
   await page.goBack();

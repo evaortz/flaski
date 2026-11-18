@@ -14,7 +14,7 @@ import { $, main, S, esc, imgHTML, fmt, plain, cardList, toast, toastAction, fai
 import { saveSnapSoon } from './cuenta.js';
 import { deckLang, todayQueue } from './estudio.js';
 import { hasMap, mapOn, mapSeg, mapHTML } from './mapa.js';
-import { qsBodyHTML, qsCreate, qsSkip, qsHide, qsFollow, rvOn, drawReview, modeSeg, reviewIntro } from './apuntes-repaso.js';
+import { qsBodyHTML, qsCreate, qsSkip, qsHide, qsFollow, rvOn, readOn, drawReview, modeSeg, reviewIntro } from './apuntes-repaso.js';
 import { plural, statusChip, download } from './mazos.js';
 import { seg } from './perfil.js';
 import { openSheet, closeSheet, folderSelect, deckOptions, cardForm, autoGrow, pickImage, saveImage, imageIntoField, imageFile, occSetImage } from './editor.js';
@@ -176,18 +176,6 @@ export function blockHTML(b, cards = [], ctx = blockCtx()) {
   return `<div class="nb nb-${b.type}${qsb ? ' nb-qs' : ''}${b.type === 'todo' && b.checked ? ' is-done' : ''}${b.collapsed && fold ? ' is-collapsed' : ''}${cls}" data-block="${b.id}"${ind}>${bar}${gripBtn(b.id)}${fold}${lead}<div class="nb-text${md ? ' md' : ''}" data-edit-block="${b.id}"${md ? ` data-ph="${PH[b.type] || BLOCK_PH}"` : ''}>${body}</div>${sec}
     ${n ? `<button type="button" class="nb-cards st-${st}" data-block-cards="${b.id}" title="${esc(statusLabel(st))} · ${plural(n, 'pregunta sale', 'preguntas salen')} de esta parte" aria-label="${plural(n, 'pregunta', 'preguntas')} de esta parte: ${esc(statusLabel(st).toLowerCase())}"><i aria-hidden="true"></i>${n}</button>` : ''}</div>`;
 }
-// Resumen arriba del apunte: cuántas preguntas llevas al día, cuáles te cuestan… y estudiarlo entero
-function pageStatusHTML(p, cards) {
-  const byStatus = new Map();
-  for (const list of cards.values()) for (const c of list) { const st = statusOf([c]); if (st) byStatus.set(st, (byStatus.get(st) || 0) + 1); }
-  if (!byStatus.size) return '';
-  // (con hermanas, como las dos caras de una de doble sentido o los recuadros de una imagen, no salen todas el mismo
-  // día: entonces «· 14 hoy», para que no choque con «17 sin estudiar»)
-  const pend = pendingIn(`page:${p.id}`), total = [...cards.values()].reduce((n, l) => n + l.length, 0);
-  const chips = STATUS.filter(s => byStatus.has(s.id)).map(s => `<span class="st-chip st-${s.id}"><i aria-hidden="true"></i>${byStatus.get(s.id)} ${s.label.toLowerCase()}</span>`).join('');
-  return `<div class="pg-status" aria-label="Cómo llevas las preguntas de este apunte">${chips}<span class="spacer"></span>
-    ${pend ? `<button class="primary small-btn" data-start="page:${p.id}">Estudiar este apunte · ${pend}${pend < total ? ' hoy' : ''}</button>` : '<span class="muted small">Todo al día</span>'}</div>`;
-}
 export function renderPage() {
   const p = S.pages.get(S.pageId);
   if (!p) return go('notes');
@@ -196,39 +184,34 @@ export function renderPage() {
   const total = [...cards.values()].reduce((s, l) => s + l.length, 0);
   const scope = `page:${p.id}`, withMap = total > 1 && hasMap(scope);
   if (!withMap && mapOn(scope)) S.mapView = null;
-  const rv = rvOn(p), mapped = !rv && withMap && mapOn(scope);
-  const prop = (ic, label, value, forId = '') => `<div class="prop"><${forId ? `label for="${forId}"` : 'span'} class="prop-k">${icon(ic, { size: 16 })} ${label}</${forId ? 'label' : 'span'}><div class="prop-v">${value}</div></div>`;
-  main.innerHTML = `<div class="pg-top${rv ? ' is-review' : ''}">${noteCrumbs(pageFolder(p), pageTitle(p))}<span class="spacer"></span>
-      ${modeSeg(p)}
+  const rv = rvOn(p), read = readOn(p), mapped = !rv && withMap && mapOn(scope);
+  // Una sola acción principal arriba: estudiar lo que toca de este apunte (o volver a la tanda, si se vino de ella)
+  const pend = total ? pendingIn(scope) : 0;
+  const study = S.session ? '<button type="button" class="primary small-btn pg-study" data-act="back-study">Volver al estudio</button>'
+    : pend ? `<button type="button" class="primary small-btn pg-study" data-start="${scope}" aria-label="Estudiar este apunte: ${plural(pend, 'pregunta', 'preguntas')}${pend < total ? ' hoy' : ''}">Estudiar · ${pend}</button>` : '';
+  main.innerHTML = `<div class="pg-top${rv ? ' is-review' : ''}" id="pgTop">
+      <button type="button" class="back-round pg-back" data-nfolder="${pageFolder(p) || ''}" aria-label="Volver">${icon('chevron-left', { size: 22 })}</button>
+      ${noteCrumbs(pageFolder(p), pageTitle(p))}
+      <button type="button" class="pg-where" data-act="pg-where" aria-label="Ir a otro apartado" hidden><small>${esc(pageTitle(p))}</small><span><b></b>${icon('chevron-down', { size: 15 })}</span></button>
+      <span class="spacer"></span>
       <span id="pgSaved" class="pg-saved" aria-live="polite"></span>
-      ${S.session ? '<button class="primary small-btn" data-act="back-study">Volver al estudio</button>' : ''}
-      <span class="pg-hist" role="group" aria-label="Deshacer y rehacer">
+      <span class="pg-hist" role="group" aria-label="Deshacer y rehacer" ${read || rv ? 'hidden' : ''}>
         <button type="button" class="iconbtn" data-act="pg-undo" aria-label="Deshacer" title="Deshacer (Ctrl+Z)" disabled>${icon('undo-2', { size: 18 })}</button>
         <button type="button" class="iconbtn" data-act="pg-redo" aria-label="Rehacer" title="Rehacer (Ctrl+Mayús+Z)" disabled>${icon('redo-2', { size: 18 })}</button></span>
-      <button type="button" class="iconbtn pg-tocbtn" data-act="toc" aria-label="Índice" title="Índice del apunte" aria-haspopup="true" hidden>${icon('list', { size: 18 })}</button>
-      <button type="button" class="iconbtn" data-act="find" aria-label="Buscar en el apunte" title="Buscar y reemplazar (Ctrl+F)">${icon('search', { size: 18 })}</button>
-      ${canRead(p) ? `<button type="button" class="ghost small-btn" data-act="ja-leer" aria-label="Leer" title="Cuánto entiendes de este texto y sus palabras nuevas">${icon('book-open-check', { size: 15 })} <span>Leer</span></button>` : ''}
-      <button type="button" class="ghost small-btn pg-suggest" data-act="suggest-cards" aria-label="Sugerir preguntas" title="Propone preguntas a partir de este apunte">${icon('sugerencia', { size: 15 })} <span>Sugerir preguntas</span></button>
-      <button type="button" class="iconbtn" data-act="notes-help" aria-label="Formato y atajos" title="Formato y atajos">${icon('circle-help', { size: 18 })}</button>
-      <button type="button" class="iconbtn" data-act="page-menu" aria-label="Más opciones" title="Más opciones">${icon('ellipsis', { size: 18 })}</button></div>
+      <button type="button" class="iconbtn pg-more" data-act="page-menu" aria-label="Más opciones" title="Más opciones" aria-haspopup="dialog">${icon('ellipsis', { size: 20 })}</button>
+      ${study}</div>
     <div class="pg-head">
-      ${p.icon ? `<button type="button" class="pg-icon" data-act="page-icon" aria-label="Cambiar el icono">${esc(p.icon)}</button>`
-        : `<button type="button" class="pg-addicon" data-act="page-icon">${icon('smile-plus', { size: 16 })} Añadir icono</button>`}
-      <textarea id="pgTitle" class="pg-title" rows="1" maxlength="120" placeholder="Sin título" aria-label="Título" enterkeyhint="done">${esc(p.title || '')}</textarea>
+      <div class="pg-titlerow">${p.icon ? `<span class="pg-icon" aria-hidden="true">${esc(p.icon)}</span>` : ''}
+      <textarea id="pgTitle" class="pg-title" rows="1" maxlength="120" placeholder="Sin título" aria-label="Título" enterkeyhint="done" ${read || rv ? 'readonly' : ''}>${esc(p.title || '')}</textarea></div>
+      <div class="pg-moderow">${modeSeg(p)}<span class="spacer"></span><button type="button" class="pg-tocbtn" data-act="toc" aria-label="Índice" title="Índice del apunte" aria-haspopup="true" hidden>${icon('list', { size: 18 })}</button></div>
     </div>
     ${rv ? reviewIntro() : ''}
-    <div class="pg-props" ${rv ? 'hidden' : ''}>
-      ${prop('layers', 'Lista', `<select id="pgDeck" class="prop-select" aria-label="Lista donde van las preguntas de este apunte"><option value="">Sin lista</option>${deckOptions(p.deck_id)}</select>`)}
-      ${prop('folder', 'Carpeta', folderSelect('pgFolder', pageFolder(p) || '', null, 'Sin carpeta').replace('<select ', '<select class="prop-select" aria-label="Carpeta" '))}
-      ${prop('tag', 'Etiquetas', `${tagChips(p.tags || [])}<button type="button" class="link prop-add" data-act="page-tags">${(p.tags || []).length ? 'Editar' : 'Añadir'}</button>`)}
-      ${total ? '' : prop('notebook-text', 'Preguntas', '<span class="muted">Ninguna todavía · selecciona un texto para crear una o </span><button type="button" class="link" data-act="suggest-cards">pide sugerencias</button>')}
-    </div>
-    ${withMap && !rv ? `<div class="mp-segrow">${mapSeg(scope, 'Apunte')}</div>` : ''}
-    ${mapped ? mapHTML(scope) : rv ? '' : pageStatusHTML(p, cards)}
-    <div class="pg-body${rv ? ' is-review' : ''}"><div class="pg-blocks" id="pgBlocks" ${mapped ? 'hidden' : ''}>${blocksHTML(p, cards)}</div>
+    ${mapped ? `<div class="pg-mapback"><button type="button" class="ghost small-btn" data-map-view="" data-scope="${esc(scope)}">${icon('chevron-left', { size: 16 })} Volver al apunte</button></div>${mapHTML(scope)}` : ''}
+    <div class="pg-body${rv ? ' is-review' : ''}${read ? ' is-read' : ''}"><div class="pg-blocks" id="pgBlocks" ${mapped ? 'hidden' : ''}>${blocksHTML(p, cards)}</div>
     ${rv ? '<aside class="rv-panel" id="rvPanel" aria-label="Repasando"></aside>' : ''}</div>
     ${rv ? '<div class="rv-foot" id="rvFoot"></div>' : ''}
-    <div class="pg-adds" ${mapped || rv ? 'hidden' : ''}><button type="button" class="pg-add" data-act="block-menu" aria-haspopup="listbox">${icon('plus', { size: 15 })} Bloque</button><span class="muted small pg-slash">o escribe <kbd>/</kbd> en una línea vacía</span></div>
+    <div class="pg-adds" ${mapped || rv || read ? 'hidden' : ''}><button type="button" class="pg-add" data-act="block-menu" aria-haspopup="listbox">${icon('plus', { size: 15 })} Bloque</button><span class="muted small pg-slash">o escribe <kbd>/</kbd> en una línea vacía</span></div>
+    ${read && !mapped ? `<button type="button" class="pg-pencil" data-act="pg-mode" data-mode="write" aria-label="Escribir" title="Escribir">${icon('pencil', { size: 20 })}</button>` : ''}
     <section id="pgLinks" class="pg-links" aria-label="Apuntes que enlazan a este"></section>
     <nav id="pgToc" class="pg-toc" aria-label="Índice del apunte" hidden></nav>
     <div id="blkBar" class="selbar blk-bar" role="toolbar" aria-label="Bloques seleccionados" hidden></div>
@@ -266,7 +249,77 @@ export function renderPage() {
   requestAnimationFrame(fitCrumbs);
   afterBlocksDrawn();
   drawReview();
+  pageWhere();
 }
+// «…» del apunte: tres grupos (este apunte, preguntas y más)
+const pageHeads = p => p.blocks.filter(b => ['h1', 'h2', 'h3'].includes(b.type) && toPlain(b.text).trim());
+export function pageMenu() {
+  const p = curPage();
+  if (!p) return;
+  const total = [...pageCards(p.id).values()].reduce((s, l) => s + l.length, 0), scope = `page:${p.id}`;
+  const row = (act, ic, label, hint = '', cls = '') => `<li><button type="button" class="pm-row${cls}" ${act}>${icon(ic, { size: 20 })}<span class="pm-l">${label}</span>${hint ? `<small>${hint}</small>` : ''}</button></li>`;
+  openSheet(`<div class="pm">
+    <p class="pm-h">Este apunte</p><ul class="pm-list">
+      ${row('data-act="page-details"', 'info', 'Detalles', 'Lista, carpeta, etiquetas, icono')}
+      ${total > 1 && hasMap(scope) ? row(`data-act="page-map"`, 'map', 'Mapa de preguntas') : ''}
+      ${pageHeads(p).length >= 2 ? row('data-act="page-toc"', 'list', 'Índice') : ''}
+      ${row('data-act="page-find"', 'search', 'Buscar y reemplazar')}
+      ${canRead(p) ? row('data-act="ja-leer"', 'book-open-check', 'Cuánto entiendes', 'Las palabras nuevas de este texto') : ''}
+      ${row(`data-p2="entuplan" data-key="page:${p.id}"`, 'target', 'En tu plan', 'Examen y fechas')}
+    </ul>
+    <p class="pm-h">Preguntas</p><ul class="pm-list">
+      ${row('data-act="suggest-cards"', 'sugerencia', 'Sugerir preguntas')}
+      ${row('data-act="ai-cards"', 'bot', 'Preguntas con IA')}
+    </ul>
+    <p class="pm-h">Más</p><ul class="pm-list">
+      ${row('data-act="import-into-page"', 'upload', 'Importar', p.blocks.some(b => b.text.trim() || b.type === 'img' || b.type === 'hr') ? 'Se añade al final' : 'PDF, Word, Markdown…')}
+      ${row('data-act="export-page"', 'download', 'Exportar o copiar como texto')}
+      ${row('data-act="notes-help"', 'circle-help', 'Formato y atajos')}
+      ${row('data-act="ask-delete-page"', 'trash-2', 'Borrar apunte', '', ' danger')}
+    </ul></div>`);
+}
+// Detalles del apunte: dónde van sus preguntas, carpeta, etiquetas e icono (se guarda al cambiar)
+export function pageDetails() {
+  const p = curPage();
+  if (!p) return;
+  const prop = (ic, label, value, forId = '') => `<div class="prop"><${forId ? `label for="${forId}"` : 'span'} class="prop-k">${icon(ic, { size: 16 })} ${label}</${forId ? 'label' : 'span'}><div class="prop-v">${value}</div></div>`;
+  openSheet(`<h2>Detalles</h2>
+    <div class="pg-props">
+      ${prop('smile-plus', 'Icono', `<button type="button" class="pg-dicon" data-act="page-icon" aria-label="${p.icon ? 'Cambiar el icono' : 'Añadir icono'}">${p.icon ? esc(p.icon) : icon('smile-plus', { size: 20 })}</button>`)}
+      ${prop('layers', 'Las preguntas van a', `<select id="pgDeck" class="prop-select" aria-label="Lista donde van las preguntas de este apunte"><option value="">Sin lista</option>${deckOptions(p.deck_id)}</select>`, 'pgDeck')}
+      ${prop('folder', 'Carpeta', folderSelect('pgFolder', pageFolder(p) || '', null, 'Sin carpeta').replace('<select ', '<select class="prop-select" aria-label="Carpeta" '), 'pgFolder')}
+      ${prop('tag', 'Etiquetas', `${tagChips(p.tags || [])}<button type="button" class="link prop-add" data-act="page-tags">${(p.tags || []).length ? 'Editar' : 'Añadir'}</button>`)}
+    </div>
+    <div class="btnrow"><span class="spacer"></span><button type="button" class="ghost" data-act="close-sheet">Hecho</button></div>`);
+}
+// Al bajar, la barra de arriba dice en qué apartado estás; al tocarla se abre el índice
+let whereTick = 0;
+export function pageWhere() {
+  const top = $('#pgTop'), head = $('.pg-head'), w = $('.pg-where');
+  if (!top || !head || !w) return;
+  const past = head.getBoundingClientRect().bottom < top.getBoundingClientRect().bottom;
+  top.classList.toggle('is-scrolled', past);
+  w.hidden = !past;
+  if (!past) return;
+  // (abajo del todo, el último apartado que se ve: el del final no siempre llega a subir hasta la barra)
+  const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+  const p = curPage(), limit = atEnd ? innerHeight * 0.75 : top.getBoundingClientRect().bottom + 8;
+  let cur = null;
+  for (const h of pageHeads(p)) {
+    const el = document.querySelector(`#pgBlocks [data-block="${h.id}"]`);
+    if (el && !el.classList.contains('is-folded') && el.getBoundingClientRect().top < limit) cur = h;
+  }
+  const sec = cur ? toPlain(cur.text) : '';
+  w.querySelector('b').textContent = sec || pageTitle(p);
+  w.querySelector('small').hidden = !sec;
+  w.classList.toggle('no-toc', pageHeads(p).length < 2);
+}
+// (como mucho cada 60 ms, y siempre al final: sin requestAnimationFrame, que en una pestaña de fondo no llega)
+addEventListener('scroll', () => {
+  if (S.view !== 'page' || whereTick) return;
+  pageWhere();
+  whereTick = setTimeout(() => { whereTick = 0; if (S.view === 'page') pageWhere(); }, 60);
+}, { passive: true });
 // «Ver en el apunte»: con el bloque ya pintado (y tras subir arriba al cambiar de pantalla), se lleva al centro y se resalta
 export function focusPageBlock() {
   const id = S.focusBlock;
@@ -931,6 +984,7 @@ document.addEventListener('change', e => {
 });
 // Un bloque pasa a editarse: su texto se cambia por un cuadro de texto
 export function editBlock(id, caret = null) {
+  if (readOn()) return;   // en Leer, tocar el texto no abre el teclado
   if (NO_TEXT.includes(curPage()?.blocks.find(x => x.id === id)?.type)) return;
   if (revealBlock(id)) return editBlock(id, caret);   // dentro de un apartado plegado: se despliega
   if (S.bsel) clearBlockSel();
@@ -1568,6 +1622,7 @@ export function exportSheet() {
   const imgs = pageImageIds(p).length;
   openSheet(`<h2>Exportar «${esc(pageTitle(p))}»</h2>
     <ul class="list linklist">
+      <li><button class="row-link" data-act="page-copy-md">${icon('copy', { size: 20 })}<span><b>Copiar como texto</b><small>Con títulos, listas y tablas en Markdown, para pegarlo donde quieras</small></span></button></li>
       ${opt('docx', 'file-text', 'Word (.docx)', 'Con títulos, viñetas, tablas, colores e imágenes. Se abre en Word, Google Docs o Pages')}
       ${opt('pdf', 'download', 'PDF', 'Se abre la ventana de imprimir: elige «Guardar como PDF»')}
       ${opt('md', 'code', `Markdown${imgs ? ' (.zip con las imágenes)' : ' (.md)'}`, 'Para abrirlo en otras aplicaciones de notas. Conserva el formato y los enlaces [[ ]]')}

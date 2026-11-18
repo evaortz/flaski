@@ -1,5 +1,5 @@
 // Remates del repaso del 25 oct (docs/rediseno/REPASO-25oct.md): maquetación, Novedades y accesibilidad
-import { test, expect, openApp, nav } from './fixtures.js';
+import { test, expect, openApp, nav, pageMenu } from './fixtures.js';
 
 const box = (page, sel) => page.locator(sel).first().evaluate(el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, mid: r.top + r.height / 2 }; });
 
@@ -102,7 +102,7 @@ test('contraste: los números pequeños del mapa y el título rojo de «Con cuid
   });
   await nav(page, 'Biblioteca');
   await page.locator('#main [data-page]').filter({ hasText: 'Constitución' }).click();
-  await page.locator('#main .mp-seg .seg-b', { hasText: 'Mapa' }).click();
+  await pageMenu(page, 'page-map');
   const small = page.locator('.mp-cell small').first();
   await expect(small).toBeVisible();
   for (const t of ['light', 'dark']) { await theme(page, t); expect(await small.evaluate(contrast), `mapa (${t})`).toBeGreaterThanOrEqual(4.5); }

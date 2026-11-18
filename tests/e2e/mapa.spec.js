@@ -1,5 +1,5 @@
 // Mapa de lo que sabes: casillas, ficha, «Se te resisten», elegir varias y practicar
-import { test, expect, openApp, openDeck, openPage } from './fixtures.js';
+import { test, expect, openApp, openDeck, openPage, pageMenu } from './fixtures.js';
 
 const QS = [
   ['¿Qué dice el art. 14 CE?', 'Igualdad ante la ley'],
@@ -76,7 +76,7 @@ test('elegir varias: barra con preguntas y minutos, y «Hacer una tanda» solo c
   await expect(page.locator('.studybar .left')).toContainText('de 3');
 });
 
-test('apunte con apartados: «Apunte | Mapa» con una casilla por apartado @ambos', async ({ page, seed }) => {
+test('apunte con apartados: «…» › Mapa de preguntas, con una casilla por apartado @ambos', async ({ page, seed }) => {
   await seed({ decks: [{ name: 'Finanzas' }], pages: [{ md: '# Finanzas\n\n## Valor temporal\n\nUn euro hoy vale más que mañana.\n\n## TIR\n\nLa tasa que hace el VAN cero.', deck: 'Finanzas' }] });
   await openApp(page);
   await openPage(page, 'Finanzas');
@@ -90,18 +90,18 @@ test('apunte con apartados: «Apunte | Mapa» con una casilla por apartado @ambo
     await expect(page.locator('#sheet')).toBeHidden();
     await page.keyboard.press('Escape');
   }
-  await page.locator('[data-map-view="map"]').click();
+  await pageMenu(page, 'page-map');
   await expect(page.locator('#pgBlocks')).toBeHidden();
   await expect(page.locator('.mp-cells .mp-cell')).toHaveText(['Valor temporal', 'TIR']);
-  await page.locator('[data-map-view=""]').click();
+  await page.locator('.pg-mapback [data-map-view=""]').click();
   await expect(page.locator('#pgBlocks')).toBeVisible();
   // «Ver en el apunte» desde la ficha: vuelve a la vista Apunte y resalta el bloque
-  await page.locator('[data-map-view="map"]').click();
+  await pageMenu(page, 'page-map');
   await page.locator('.mp-cells .mp-cell', { hasText: 'TIR' }).click();
   if (await page.locator('#mpPop').count()) await page.locator('#mpPop [data-open-page]').click();
   else await page.locator('.mp-ficha [data-open-page]').click();
   await expect(page.locator('#pgBlocks')).toBeVisible();
-  await expect(page.locator('[data-map-view=""]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.pg-mapback')).toHaveCount(0);
   await expect(page.locator('#pgBlocks .nb.flash')).toContainText('tasa');
 });
 
@@ -147,7 +147,7 @@ test('artículo del título del apartado, «Sin artículo» solo con lo demás y
     await expect(page.locator('#sheet')).toBeHidden();
     await page.keyboard.press('Escape');
   }
-  await page.locator('[data-map-view="map"]').click();
+  await pageMenu(page, 'page-map');
   await expect(page.locator('.mp-sh h3')).toHaveText(['Artículos', 'Sin artículo']);
   await expect(page.locator('.mp-sec').nth(0).locator('.mp-cell')).toHaveText(['1', '3']);
   await expect(page.locator('.mp-sec').nth(1).locator('.mp-cell')).toHaveText(['Datos clave']);
@@ -240,7 +240,7 @@ test('artículo: subtítulo del apartado que lo nombra y «Ver en el apunte» ll
     await expect(page.locator('#sheet')).toBeHidden();
     await page.keyboard.press('Escape');
   }
-  await page.locator('[data-map-view="map"]').click();
+  await pageMenu(page, 'page-map');
   await page.locator('.mp-cells .mp-cell', { hasText: /^6$/ }).click();
   if (await page.locator('#mpPop').count()) await page.locator('[data-act="map-ficha"]').click();
   await expect(page.locator('.mp-ft')).toHaveText('Art. 6');

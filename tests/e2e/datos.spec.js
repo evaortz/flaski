@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, openApp, openDeck, openPage, nav, answer, deckMenu, hoyCount } from './fixtures.js';
+import { test, expect, openApp, openDeck, openPage, nav, answer, deckMenu, hoyCount, pageMenu } from './fixtures.js';
 
 const CSV = '﻿pregunta;respuesta;nota\nçiçek;flor;"con ""comillas"""\nkapı;puerta;\nsolo;;\n';
 
@@ -114,5 +114,6 @@ test('la copia de seguridad incluye los apuntes y el vínculo de sus tarjetas', 
   await nav(page, 'Biblioteca');
   await page.getByRole('button', { name: /Mis apuntes/ }).click();
   await expect(page.locator('.nb-cards')).toHaveText('1');                // la tarjeta sigue unida a su parte
+  await pageMenu(page, 'page-details');
   await expect(page.locator('#pgDeck')).toHaveValue(/.+/);                // y el apunte, a su mazo
 });

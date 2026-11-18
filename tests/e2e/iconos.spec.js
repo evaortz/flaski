@@ -1,5 +1,5 @@
 // Iconos propios a color (en línea, dibujos.js): racha encendida o apagada, comodín y sugerencias; sin emojis
-import { test, expect, openApp, openPage, nav, answer, startTanda } from './fixtures.js';
+import { test, expect, openApp, openPage, nav, answer, startTanda, pageMenu } from './fixtures.js';
 
 const loaded = loc => loc.evaluate(i => i.getBoundingClientRect().width > 0);
 
@@ -23,9 +23,10 @@ test('racha apagada y encendida, comodín y sugerencias con los iconos de la app
   if (info.project.name === 'escritorio') await expect(page.locator('#navMe svg.ic-own')).toHaveAttribute('data-ic', 'racha');
   await nav(page, 'Perfil');
   await expect(page.locator('.pf-who svg.ic-own')).toHaveAttribute('data-ic', 'racha');
-  // «Sugerir preguntas» en un apunte
+  // «Sugerir preguntas» en el «…» de un apunte
   await openPage(page, 'Biología');
-  const sug = page.locator('.pg-suggest svg.ic-own');
+  await pageMenu(page);
+  const sug = page.locator('#sheetBody [data-act="suggest-cards"] svg.ic-own');
   await expect(sug).toHaveAttribute('data-ic', 'sugerencia');
   expect(await loaded(sug)).toBe(true);
   // Ni ✨ ni 🔥 ni ❄ en la pantalla

@@ -207,12 +207,12 @@ test('reparación: una lista del tema que se quedó de turco sin una letra del t
   await checkNoTurkish(page, SRC);
 });
 
-test('el apunte del tema recién añadido: «17 sin estudiar» y «Estudiar este apunte · 14 hoy»', async ({ page }) => {
+test('el apunte del tema recién añadido: «Estudiar · 14», las de hoy', async ({ page }) => {
   await openApp(page);
   await nav(page, 'Explorar');
   await page.locator('.ex-hero [data-ex="read-tema"]').click();
-  await expect(page.locator('.pg-status')).toContainText('17 sin estudiar');
-  await expect(page.locator('.pg-status [data-start]')).toHaveText('Estudiar este apunte · 14 hoy');
+  await expect(page.locator('.pg-top .pg-study')).toHaveText('Estudiar · 14');
+  await expect(page.locator('.pg-top .pg-study')).toHaveAttribute('aria-label', 'Estudiar este apunte: 14 preguntas hoy');
   // y en los apartados, «hoy» solo si no salen todas las suyas
   for (const t of await page.locator('#pgBlocks .nb-sec:not([disabled])').allTextContents()) expect(t).toMatch(/^Estudiar \d+( hoy)?$/);
 });

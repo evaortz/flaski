@@ -1,6 +1,6 @@
 // Remates de la pasada completa: mover juntos lista y apunte, reiniciar con confirmación, Explorar «Ya la tienes»,
 // apunte vacío descartado, texto de etiquetas y «Hueco» con solo la frase
-import { test, expect, openApp, openDeck, openPage, nav, deckMenu, edExtra } from './fixtures.js';
+import { test, expect, openApp, openDeck, openPage, nav, deckMenu, edExtra, pageMenu } from './fixtures.js';
 
 const ed = page => page.locator('[data-block-input]');
 async function select(page, i, w) {
@@ -52,7 +52,8 @@ test('un apunte nuevo que se deja vacío y sin título se descarta al salir; eti
   expect(await page.evaluate(async () => { const { S } = await import('/js/comun.js'); return S.pages.size; })).toBe(0);
   await page.locator('#main [data-act="new-page"]').first().click();
   await page.locator('#pgTitle').fill('Con título');
-  await page.locator('[data-act="page-tags"]').click();
+  await pageMenu(page, 'page-details');
+  await page.locator('#sheetBody [data-act="page-tags"]').click();
   await expect(page.locator('#sheetBody')).toContainText('filtrar en Biblioteca');
   await page.keyboard.press('Escape');
   await nav(page, 'Biblioteca');

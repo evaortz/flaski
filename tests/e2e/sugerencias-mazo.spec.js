@@ -1,7 +1,7 @@
 // Revisar las sugerencias de una en una en el móvil (un mazo): deslizar, botones, teclado, «Deshacer», fin de apartado;
 // en el ordenador, la lista de siempre
 import { readFileSync } from 'node:fs';
-import { test, expect, openApp, openPage } from './fixtures.js';
+import { test, expect, openApp, openPage, pageMenu } from './fixtures.js';
 
 test.use({ sugView: 'mazo' });
 
@@ -11,7 +11,7 @@ async function openDeck(page, seed, md = DOS) {
   await seed({ pages: [{ md }] });
   await openApp(page);
   await openPage(page, /^# (.+)/.exec(md)[1]);
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('[data-sd-card]')).toBeVisible();
 }
 // Arrastra la tarjeta con el dedo (dx, dy); con drop, la suelta
@@ -96,7 +96,7 @@ test('los botones y el teclado (→ añade, ← descarta, E edita) hacen lo mism
   const hidden = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('flaski-sug-hidden') || '{}')).flat());
   expect(hidden.length).toBe(1);
   await page.locator('.sd-end-acts [data-sd="stop"]').click();
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sd-q')).not.toHaveText('¿Qué es el lisosoma?');
 });
 
@@ -147,7 +147,7 @@ test('en el ordenador sale la lista de siempre; en el móvil, el mazo @ambos', a
   await seed({ pages: [{ md: DOS }] });
   await openApp(page);
   await openPage(page, 'Célula');
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   if (info.project.name === 'escritorio') {
     await expect(page.locator('.sug').first()).toBeVisible();
     await expect(page.locator('[data-sd-card]')).toHaveCount(0);
@@ -162,14 +162,14 @@ test('en el móvil se pasa a la lista con «Ver en lista» y se vuelve con «De 
   await page.locator('[data-sd="list"]').click();
   await expect(page.locator('.sug').first()).toBeVisible();
   await page.locator('[data-act="close-sheet"]').first().click();
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug').first()).toBeVisible();
   await page.locator('[data-sd-mazo]').click();
   await expect(page.locator('[data-sd-card]')).toBeVisible();
 });
 
 test('«Otras formas» en la tarjeta: el tipo y «Usar esta» arriba, la pregunta debajo a todo el ancho (3 líneas como mucho), y las opciones si el texto es el mismo', async ({ page, seed }) => {
-  const md = readFileSync(new URL('../../docs/rediseno/sugerencias/apuntes/constitucion-titulo-preliminar.md', import.meta.url), 'utf8');
+  const md = readFileSync(new URL('../../docs/rediseno/sugerencias/apuntes/constitucion-titulo-preliminar.md', import.meta.url), 'utf8').replace(/\r/g, '');
   await openDeck(page, seed, md);
   const alts = page.locator('.sd-alts');
   await alts.locator('summary').click();

@@ -130,6 +130,19 @@ export async function openPage(page, title) {
   await page.locator('#main [data-page]').filter({ hasText: title }).first().click();
   await expect(page.locator('#pgTitle')).toHaveValue(title);
 }
+// El «…» de un apunte: lo abre y, si se pide, toca una de sus opciones (su data-act)
+export async function pageMenu(page, act) {
+  await page.locator('.pg-top [data-act="page-menu"]').click();
+  if (act) await page.locator(`#sheetBody [data-act="${act}"]`).click();
+}
+// «…» › Detalles: cambia la lista (y la carpeta) del apunte y cierra la hoja
+export async function pageDetails(page, { deck, folder } = {}) {
+  await pageMenu(page, 'page-details');
+  if (deck) await page.locator('#pgDeck').selectOption({ label: deck });
+  if (folder) await page.locator('#pgFolder').selectOption({ label: folder });
+  await page.locator('#sheetBody [data-act="close-sheet"]').click();
+  await expect(page.locator('#sheet')).toBeHidden();
+}
 // Abre la app y espera a que termine de cargar
 export async function openApp(page) {
   await page.goto('/');

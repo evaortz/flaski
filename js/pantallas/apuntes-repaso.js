@@ -284,6 +284,22 @@ export function rvKey(e) {
   if (/^[1-4]$/.test(e.key) && S.rv.revealed) { e.preventDefault(); rvGrade(Number(e.key)); return true; }
   return false;
 }
-// «Escribir | Repasar»
-export const modeSeg = (p = curPage()) => `<div class="seg pg-mode" role="group" aria-label="Modo"><button type="button" class="seg-b" data-act="pg-mode" data-mode="write" aria-pressed="${!rvOn(p)}">Escribir</button><button type="button" class="seg-b" data-act="pg-mode" data-mode="review" aria-pressed="${rvOn(p)}">Repasar</button></div>`;
+// Leer, Escribir o Repasar. Cada apunte recuerda si lo dejaste en Leer (en este dispositivo); si no, Escribir
+const READ_KEY = 'flaski-leer';
+let readIds = null;
+const readSet = () => {
+  if (!readIds) { try { readIds = new Set(JSON.parse(localStorage.getItem(READ_KEY) || '[]')); } catch { readIds = new Set(); } }
+  return readIds;
+};
+export const readOn = (p = curPage()) => !!p && !rvOn(p) && readSet().has(p.id);
+export function setReadMode(p, on) {
+  const s = readSet();
+  if (on) s.add(p.id); else s.delete(p.id);
+  try { localStorage.setItem(READ_KEY, JSON.stringify([...s])); } catch { /* sin almacenamiento: solo dura esta visita */ }
+}
+export function modeSeg(p = curPage()) {
+  const m = rvOn(p) ? 'review' : readOn(p) ? 'read' : 'write';
+  const b = (id, label) => `<button type="button" class="seg-b" data-act="pg-mode" data-mode="${id}" aria-pressed="${m === id}">${label}</button>`;
+  return `<div class="seg pg-mode" role="group" aria-label="Modo">${b('read', 'Leer')}${b('write', 'Escribir')}${b('review', 'Repasar')}</div>`;
+}
 export const reviewIntro = () => `<p class="rv-intro">${icon('eye-off', { size: 16 })} Están tapadas las negritas y los huecos de tus preguntas. Intenta decirlo antes de destaparlo.</p>`;
