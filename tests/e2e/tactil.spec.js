@@ -53,9 +53,7 @@ test('zonas táctiles de 44 × 44 px: ✕ de las pegatinas, mover y plegar en el
   await expect(page.locator('#pgBlocks .nb-cards').first()).toBeVisible();
   const big = async (loc, what) => { await loc.scrollIntoViewIfNeeded(); const [w, h] = await hitArea(loc); expect.soft(w, `${what}: ancho`).toBeGreaterThanOrEqual(44); expect.soft(h, `${what}: alto`).toBeGreaterThanOrEqual(44); };
   await big(page.locator('#pgBlocks .nb-cards').first(), 'N preguntas de esta parte');
-  const dot = page.locator('#pgBlocks .nb:not(:has(> .nb-cards)) > .nb-sugdot').first();
-  await expect(dot).toBeVisible({ timeout: 5000 });
-  await big(dot, 'preguntas sugeridas');
+  await expect(page.locator('#pgSugNote [data-act="sug-review"]')).toBeVisible({ timeout: 5000 });
   const fold = page.locator('#pgBlocks .nb-fold').first();
   await fold.scrollIntoViewIfNeeded();
   await big(fold, 'Plegar el apartado');

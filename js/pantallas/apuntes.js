@@ -16,11 +16,13 @@ import { deckLang, todayQueue, getType } from './estudio.js';
 import { hasMap, mapOn, mapSeg, mapHTML } from './mapa.js';
 import { qsBodyHTML, qsCreate, qsSkip, qsHide, qsFollow, rvOn, readOn, drawReview, modeSeg, reviewIntro } from './apuntes-repaso.js';
 import { plural, statusChip, download } from './mazos.js';
+import { fmtWhen } from '../srs.js';
 import { seg } from './perfil.js';
 import { openSheet, closeSheet, folderSelect, deckOptions, cardForm, autoGrow, pickImage, saveImage, imageIntoField, imageFile, occSetImage, saveNote } from './editor.js';
 import { go } from '../app.js';
 
 import { TBL_EMPTY, placeTblHandles, tblAlign, editTable, commitTable, tablePaste, tableAction } from './apuntes-tablas.js';
+import { endSugReview } from './apuntes-revisar.js';
 import { drawKbBar, typingBlock, quickStart, quickMove, quickEnd, quickCancel, convertHTML, allBlocksHTML } from './apuntes-barra.js';
 import { suggestFor, openSuggestions, scheduleSugMarks } from './sugerencias.js';
 import { sentences, plainText } from '../suggest.js';
@@ -116,40 +118,25 @@ const PH = { p: BLOCK_PH, h1: 'Título', h2: 'Subtítulo', h3: 'Título pequeño
 export const CALLOUT_ICONS = ['💡', '⚠️', '📌', '✅', '❗', '📝', '🔑', '🧠'];
 const delBtn = (id, what) => `<button type="button" class="iconbtn nb-del" data-del-block="${id}" aria-label="Quitar ${what}" title="Quitar ${what}">${icon('trash-2', { size: 15 })}</button>`;
 // Lo que hace falta saber de toda la página para pintar un bloque: los ocultos (plegados) y los números de las listas
-const blockCtx = (p = curPage()) => ({ hidden: hiddenIds(p?.blocks || []), nums: olNumbers(p?.blocks || []), bar: marginStatus(p) });
-// El estado que se pinta en el margen de cada bloque: el de su apartado (el título más cercano con preguntas)
-// o, fuera de un apartado con preguntas, el de las suyas
-const HEAD_LEVEL = { h1: 1, h2: 2, h3: 3 };
-function marginStatus(p) {
-  const out = new Map();
-  if (!p) return out;
-  const cards = pageCards(p.id), stack = [];
-  for (const b of p.blocks) {
-    const L = HEAD_LEVEL[b.type];
-    if (L) {
-      while (stack.length && stack[stack.length - 1].L >= L) stack.pop();
-      const ids = sectionIds(p.blocks, b.id);
-      stack.push({ L, st: statusOf(ids.flatMap(id => cards.get(id) || [])) });
-    }
-    const sec = stack.findLast(x => x.st);
-    out.set(b.id, sec ? sec.st : statusOf(cards.get(b.id) || []));
-  }
-  return out;
-}
+const blockCtx = (p = curPage()) => ({ hidden: hiddenIds(p?.blocks || []), nums: olNumbers(p?.blocks || []) });
 const blocksHTML = (p, cards = pageCards(p.id)) => { const ctx = blockCtx(p); return p.blocks.map(b => blockHTML(b, cards.get(b.id), ctx)).join(''); };
 // El asa de cada bloque: arrastrar para moverlo, clic para sus opciones
 const gripBtn = id => `<button type="button" class="nb-grip" data-grip="${id}" tabindex="-1" aria-label="Mover o más opciones" title="Arrastra para mover · clic para más opciones">${icon('grip-vertical', { size: 16 })}</button>`;
+// «● N»: las preguntas de un bloque (en un título, las de su apartado); el punto, del color del peor estado
+const cardsPill = (id, cards, sec) => {
+  const st = statusOf(cards), n = cards.length, what = sec ? 'de este apartado' : 'de esta parte';
+  return `<button type="button" class="nb-cards st-${st}" data-block-cards="${id}"${sec ? ' data-sec="1"' : ''} title="${esc(statusLabel(st))} · ${plural(n, 'pregunta', 'preguntas')} ${what}" aria-label="${plural(n, 'pregunta', 'preguntas')} ${what}: ${esc(statusLabel(st).toLowerCase())}"><i aria-hidden="true"></i>${n}</button>`;
+};
 export function blockHTML(b, cards = [], ctx = blockCtx()) {
   const cls = `${ctx.hidden.has(b.id) ? ' is-folded' : ''}${S.bsel?.ids.has(b.id) ? ' is-sel' : ''}${S.edit?.open && S.edit.side && S.edit.source?.block_id === b.id ? ' is-src' : ''}`;
   // En el margen, el estado de las preguntas de su apartado
-  const bar = ctx.bar?.get(b.id) ? `<span class="nb-bar st-${ctx.bar.get(b.id)}" aria-hidden="true"></span>` : '';
+  const bar = '';
   // Imagen: la imagen y debajo su pie (que se edita como un bloque de texto)
   if (b.type === 'img') {
     return `<figure class="nb nb-img${cls}" data-block="${b.id}">${bar}${gripBtn(b.id)}${imgHTML(b.src, esc(b.text))}${delBtn(b.id, 'la imagen')}
       <figcaption class="nb-text md" data-edit-block="${b.id}" data-ph="${PH.img}">${toLiveHTML(b.text)}</figcaption></figure>`;
   }
   if (b.type === 'hr') return `<div class="nb nb-hr${cls}" data-block="${b.id}">${bar}${gripBtn(b.id)}<hr>${delBtn(b.id, 'el separador')}</div>`;
-  const n = cards.length, st = statusOf(cards);
   // El texto se pinta igual que en el editor (con las marcas ocultas): al tocarlo, el cursor cae donde se ha tocado
   // Una línea «a >> b» que ya es pregunta se ve como «a → b»
   const qsb = qsBodyHTML(b, cards);
@@ -161,24 +148,22 @@ export function blockHTML(b, cards = [], ctx = blockCtx()) {
     : b.type === 'todo' ? `<button type="button" class="nb-check" role="checkbox" aria-checked="${!!b.checked}" aria-label="Hecho" data-todo="${b.id}">${icon('check', { size: 13 })}</button>`
     : b.type === 'callout' ? `<button type="button" class="nb-icon" data-callout-icon="${b.id}" aria-label="Cambiar el icono" title="Cambiar el icono">${esc(b.icon || '💡')}</button>` : '';
   // En los títulos: estudiar el apartado entero (el título y lo que cuelga de él)
-  let sec = '', fold = '';
+  let sec = '', fold = '', secOf = false;
   const p = curPage();
   if (p && ['h1', 'h2', 'h3'].includes(b.type)) {
     const ids = new Set(sectionIds(p.blocks, b.id));
     // Plegar el apartado (solo si tiene algo debajo)
     if (ids.size > 1 || b.collapsed) fold = `<button type="button" class="nb-fold" data-fold="${b.id}" tabindex="-1" aria-expanded="${!b.collapsed}" aria-label="${b.collapsed ? 'Desplegar' : 'Plegar'} el apartado" title="${b.collapsed ? `Desplegar (${plural(ids.size - 1, 'bloque', 'bloques')})` : 'Plegar el apartado'}">${icon('chevron-right', { size: 15 })}</button>`;
     const secCards = cardList().filter(c => c.page_id === p.id && ids.has(c.block_id));
-    if (secCards.length) {
-      const pend = pendingIn(`page:${p.id}:${b.id}`), sst = statusOf(secCards);
-      sec = `<button type="button" class="nb-sec st-${sst}" data-study-section="${b.id}" ${pend ? '' : 'disabled'} title="${esc(statusLabel(sst))} · ${plural(secCards.length, 'pregunta', 'preguntas')} en este apartado">${pend ? `Estudiar ${pend}${pend < secCards.length ? ' hoy' : ''}` : esc(statusLabel(sst))}</button>`;
-    }
+    if (secCards.length) { cards = secCards; secOf = true; }
   }
   const ind = b.indent ? ` data-ind="${b.indent}" style="--ind:${b.indent}"` : '';
   return `<div class="nb nb-${b.type}${qsb ? ' nb-qs' : ''}${b.type === 'todo' && b.checked ? ' is-done' : ''}${b.collapsed && fold ? ' is-collapsed' : ''}${cls}" data-block="${b.id}"${ind}>${bar}${gripBtn(b.id)}${fold}${lead}<div class="nb-text${md ? ' md' : ''}" data-edit-block="${b.id}"${md ? ` data-ph="${PH[b.type] || BLOCK_PH}"` : ''}>${body}</div>${sec}
-    ${n ? `<button type="button" class="nb-cards st-${st}" data-block-cards="${b.id}" title="${esc(statusLabel(st))} · ${plural(n, 'pregunta sale', 'preguntas salen')} de esta parte" aria-label="${plural(n, 'pregunta', 'preguntas')} de esta parte: ${esc(statusLabel(st).toLowerCase())}"><i aria-hidden="true"></i>${n}</button>` : ''}</div>`;
+    ${cards.length ? cardsPill(b.id, cards, secOf) : ''}</div>`;
 }
 export function renderPage() {
   const p = S.pages.get(S.pageId);
+  if (S.sugRev && S.sugRev.pageId !== S.pageId) endSugReview();
   if (!p) return go('notes');
   if (!p.blocks.length) p.blocks.push(newBlock());
   const cards = pageCards(p.id);
@@ -206,6 +191,7 @@ export function renderPage() {
       <textarea id="pgTitle" class="pg-title" rows="1" maxlength="120" placeholder="Sin título" aria-label="Título" enterkeyhint="done" ${read || rv ? 'readonly' : ''}>${esc(p.title || '')}</textarea></div>
       <div class="pg-moderow">${modeSeg(p)}<span class="spacer"></span><button type="button" class="pg-tocbtn" data-act="toc" aria-label="Índice" title="Índice del apunte" aria-haspopup="true" hidden>${icon('list', { size: 18 })}</button></div>
     </div>
+    <p id="pgSugNote" class="pg-sugnote" hidden></p>
     ${rv ? reviewIntro() : ''}
     ${mapped ? `<div class="pg-mapback"><button type="button" class="ghost small-btn" data-map-view="" data-scope="${esc(scope)}">${icon('chevron-left', { size: 16 })} Volver al apunte</button></div>${mapHTML(scope)}` : ''}
     <div class="pg-body${rv ? ' is-review' : ''}${read ? ' is-read' : ''}"><div class="pg-blocks" id="pgBlocks" ${mapped ? 'hidden' : ''}>${blocksHTML(p, cards)}</div>
@@ -1058,7 +1044,7 @@ document.addEventListener('change', e => {
 });
 // Un bloque pasa a editarse: su texto se cambia por un cuadro de texto
 export function editBlock(id, caret = null) {
-  if (readOn()) return;   // en Leer, tocar el texto no abre el teclado
+  if (readOn() || S.sugRev) return;   // en Leer, tocar el texto no abre el teclado
   if (NO_TEXT.includes(curPage()?.blocks.find(x => x.id === id)?.type)) return;
   if (revealBlock(id)) return editBlock(id, caret);   // dentro de un apartado plegado: se despliega
   if (S.bsel) clearBlockSel();
@@ -1937,11 +1923,26 @@ export function cardFromSelection(kind) {
   S.pageSel = null;
   cardForm(null, { deckId, prefill, source: { page_id: p.id, block_id: b.id } });
 }
-export function blockCardsSheet(blockId) {
-  const list = cardList().filter(c => c.page_id === S.pageId && c.block_id === blockId);
-  openSheet(`<h2>Preguntas de esta parte</h2>
-    <ul class="list">${list.map(c => `<li><button class="row" data-card="${c.id}"><span class="f">${fmt(c.front)}</span>${statusChip(c.id)}<span class="b">${fmt(c.back)}</span></button></li>`).join('')}</ul>
-    <div class="btnrow"><span class="spacer"></span><button class="ghost" data-act="close-sheet">Cerrar</button></div>`);
+export function blockCardsSheet(blockId, sec = null) {
+  const p = curPage(), b = p?.blocks.find(x => x.id === blockId);
+  if (!p || !b) return;
+  const isSec = sec ?? ['h1', 'h2', 'h3'].includes(b.type);
+  const ids = new Set(isSec ? sectionIds(p.blocks, blockId) : [blockId]);
+  const list = cardList().filter(c => c.page_id === p.id && ids.has(c.block_id));
+  const scope = `page:${p.id}:${blockId}`, pend = list.length ? pendingIn(scope) : 0, now = Date.now();
+  const when = c => { const pr = S.progress.get(c.id), st = statusOf([c]); return !pr ? 'Sin estudiar' : pr.due <= now ? `${statusLabel(st)} · toca hoy` : `${statusLabel(st)} · vuelve en ${fmtWhen(pr.due, now).replace(/^(\d+) d$/, (m, d) => (d === '1' ? '1 día' : `${d} días`))}`; };
+  openSheet(`<h2>${isSec ? esc(toPlain(b.text) || 'Este apartado') : 'Preguntas de esta parte'}</h2>
+    <ul class="bq-list">${list.map(c => `<li class="bq"><span class="bq-dot st-${statusOf([c])}" aria-hidden="true"></span><span class="bq-t"><b>${fmt(c.front)}</b><span class="bq-a">${fmt(c.back)}</span><small>${esc(when(c))}</small></span>
+      <button type="button" class="iconbtn bq-edit" data-card="${c.id}" aria-label="Editar la pregunta" title="Editar">${icon('pencil', { size: 18 })}</button></li>`).join('')}</ul>
+    <div class="btnrow bq-foot"><button type="button" class="ghost" data-act="bq-more" data-block="${blockId}">＋ Otra</button><span class="spacer"></span>
+      ${pend ? `<button type="button" class="primary" data-start="${scope}">${isSec ? 'Estudiar este apartado' : `Estudiar ${pend === 1 ? 'esta' : `estas ${pend}`}`}</button>` : '<span class="muted small">Todo al día</span>'}</div>`);
+}
+// «＋ Otra»: una pregunta más de esa parte
+export function blockCardMore(blockId) {
+  const p = curPage();
+  if (!p) return;
+  const deckId = p.deck_id && S.decks.has(p.deck_id) ? p.deck_id : [...S.decks.values()].find(d => !d.archived)?.id;
+  cardForm(null, { deckId, source: { page_id: p.id, block_id: blockId } });
 }
 // Móvil: mientras escribes en un apunte con el teclado abierto, la barra de abajo se esconde (taparía la línea
 // que estás editando). Con el teclado cerrado vuelve, aunque el cursor siga en el bloque

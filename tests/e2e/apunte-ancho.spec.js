@@ -56,6 +56,6 @@ test('apunte a 375 px con tabla e imagen: nada se sale de lado (y mover y plegar
   await page.locator('.ex-chip', { hasText: 'Oposiciones' }).click();
   await page.locator('[data-ex="add-tema"]').first().click();
   await expect(page.locator('#pgBlocks .nb-cards').first()).toBeVisible();
-  await expect(page.locator('#pgBlocks .nb-sugdot').first()).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('#pgSugNote')).toBeVisible({ timeout: 5000 });   // «N preguntas posibles · Revisar»
   expect(await over()).toEqual({ diff: 0, out: [] });
 });

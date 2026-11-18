@@ -182,10 +182,12 @@ test('cómo llevas cada parte y estudiar un apartado', async ({ page, seed }) =>
   await expect(block(page, 1).locator('.nb-cards')).toHaveClass(/st-new/);
   await expect(page.locator('.pg-top .pg-study')).toHaveText('Estudiar · 2');
   const fechas = block(page, 0);                                  // «## Fechas» (el título del apunte se quitó al pegar)
-  await expect(fechas.locator('.nb-sec')).toHaveText('Estudiar 1');
+  await expect(fechas.locator('.nb-cards')).toHaveText('1');                // la pastilla del título: las de su apartado
 
   // Estudiar solo el apartado «Fechas» y fallarla
-  await fechas.locator('.nb-sec').click();
+  await fechas.locator('.nb-cards').click();
+  await expect(page.locator('#sheetBody .bq')).toHaveCount(1);
+  await page.locator('#sheetBody [data-start]').click();
   await expect(page.locator('.studybar .where')).toContainText('Fechas');
   await expect(page.locator('.studybar .left')).toContainText('pregunta 1 de 1');
   await page.locator('[data-act="reveal"]').click();
@@ -638,7 +640,7 @@ test('sugerir tarjetas: propone las claras ya marcadas, se retocan y se crean en
   await expect(page.locator('[data-act="sug-create"]')).toHaveText('Crear 2 preguntas');
   await page.locator('[data-act="sug-create"]').click();
   await expect(page.locator('#toast')).toContainText('2 preguntas creadas en «Historia»');
-  await expect(page.locator('#pgBlocks .nb-cards')).toHaveCount(2);
+  await expect(page.locator('#pgBlocks .nb-cards:not([data-sec])')).toHaveCount(2);   // (los títulos llevan además la de su apartado)
   // Al pedirlas otra vez, ya no propone lo que es tarjeta
   await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug')).toHaveCount(1);

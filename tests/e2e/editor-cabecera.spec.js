@@ -87,10 +87,10 @@ test('modo Leer: solo el texto, tocarlo no abre el teclado, el lápiz pasa a Esc
   await openApp(page);
   await openPage(page, 'Política monetaria');
   await cloze(page, 'Cuando la inflación', 'BCE');
-  await expect(page.locator('#pgBlocks .nb-cards')).toHaveCount(1);
+  await expect(page.locator('#pgBlocks .nb-cards:not([data-sec])')).toHaveCount(1);
   await page.locator('.pg-mode [data-mode="read"]').click();
   await expect(page.locator('.pg-mode [aria-pressed="true"]')).toHaveText('Leer');
-  await expect(page.locator('#pgBlocks .nb-cards')).toBeHidden();             // sin pastillas de preguntas
+  for (const pill of await page.locator('#pgBlocks .nb-cards').all()) await expect(pill).toBeHidden();   // sin pastillas de preguntas
   await expect(page.locator('.pg-adds')).toBeHidden();
   await blockWith(page, 'Cuando la inflación').locator('.nb-text').click();
   await expect(page.locator('[data-block-input]')).toHaveCount(0);           // no se edita

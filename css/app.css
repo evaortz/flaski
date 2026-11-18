@@ -4243,3 +4243,41 @@ body.in-study:has(#net:not([hidden])) .studybar .sb-info .where{visibility:hidde
 .pg-body:is(.is-read,.is-review) .fm-cm{display:none}
 /* Lo que ya es hueco de una pregunta, marcado en el texto */
 ::highlight(gap){background-color:rgba(47,61,181,.10);text-decoration:underline 2px #2F3DB5;text-underline-offset:3px}
+
+/* ===== Editor de apuntes · preguntas en el margen («● N») y las preguntas posibles («Revisar») ===== */
+:root{--st-ok:#8EE3B5;--st-due:#FFC36B;--st-weak:#FF9F92;--st-new:#9ED4FF}
+.nb-cards{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:12px;background:var(--soft);color:var(--accent);font-family:var(--font-head);font-size:13px;font-weight:600}
+.nb-cards i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--st-new)}
+.nb-cards.st-ok i{background:var(--st-ok)}.nb-cards.st-due i{background:var(--st-due)}.nb-cards.st-weak i{background:var(--st-weak)}.nb-cards.st-new i{background:var(--st-new)}
+.nb-bar,.nb-sec,.nb-sugdot{display:none!important}
+/* La hoja de las preguntas de un bloque o de un apartado */
+.bq-list{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column}
+.bq{display:flex;align-items:flex-start;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line)}
+.bq-dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px;background:var(--st-new)}
+.bq-dot.st-ok{background:var(--st-ok)}.bq-dot.st-due{background:var(--st-due)}.bq-dot.st-weak{background:var(--st-weak)}
+.bq-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.bq-t b{font-weight:600;color:var(--fg)}
+.bq-a{color:var(--muted);font-size:14.5px}
+.bq-t small{font-size:12.5px;color:var(--muted)}
+.bq-edit{flex:none;width:44px;height:44px;margin:-8px -8px 0 0}
+.bq-foot{margin-top:14px}
+/* El aviso bajo el título */
+.pg-sugnote{display:flex;align-items:center;gap:6px;margin:0 0 12px;font-size:14px;color:var(--muted)}
+.pg-sugnote[hidden]{display:none}
+.pg-sugnote .link{font-size:14px;font-weight:600}
+/* Revisando: la franja de arriba, el subrayado de puntos y la tarjeta flotante */
+.sg-strip{position:sticky;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:11;display:flex;align-items:center;gap:10px;margin:0 -4px 10px;padding:10px 14px;border-radius:12px;background:var(--soft);color:var(--fg);font-size:14px}
+.sg-strip span{flex:1}
+.sg-strip .link{font-weight:600}
+::highlight(sug){text-decoration:underline dotted 2.5px #7C86DA;text-underline-offset:4px}
+::highlight(sug-cur){background-color:rgba(124,134,218,.18);text-decoration:underline dotted 2.5px #7C86DA;text-underline-offset:4px}
+body.pg-sugrev #pgBlocks [data-edit-block]{cursor:pointer}
+.sg-card{position:fixed;left:12px;right:12px;bottom:calc(var(--nav-h) + 24px + env(safe-area-inset-bottom,0px));z-index:30;max-width:520px;margin:0 auto;padding:12px 16px 14px;border-radius:20px;background:var(--bg);
+  border:1px solid var(--line);box-shadow:0 12px 32px rgba(22,24,58,.18);touch-action:pan-y;transition:transform .15s}
+@media (min-width:960px){.sg-card{bottom:28px;left:calc(240px + 24px)}}
+.sg-top{display:flex;align-items:center;gap:4px}
+.sg-kind{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.sg-n{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sg-q{margin:6px 0 2px;font-size:17px;font-weight:600;color:var(--fg)}
+.sg-a{margin:0 0 12px;color:var(--muted)}
+.sg-btns{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

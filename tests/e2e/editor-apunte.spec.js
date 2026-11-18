@@ -89,10 +89,11 @@ test('margen: cada bloque lleva el estado de las preguntas de su apartado', asyn
   await page.locator('#selBar [data-act="sel-cloze"]').click();
   await expect(page.locator('#toast')).toContainText('Hueco creado');   // «Hueco»: al momento, sin hoja
   // El título y su párrafo, sin estudiar; «Otra parte» no tiene preguntas
-  await expect(block(page, 0).locator('.nb-bar')).toHaveClass(/st-new/);
-  await expect(block(page, 1).locator('.nb-bar')).toHaveClass(/st-new/);
-  await expect(block(page, 2).locator('.nb-bar')).toHaveCount(0);
-  await expect(block(page, 3).locator('.nb-bar')).toHaveCount(0);
+  await expect(block(page, 0).locator('.nb-cards')).toHaveClass(/st-new/);   // el título: las de su apartado
+  await expect(block(page, 1).locator('.nb-cards')).toHaveClass(/st-new/);
+  await expect(block(page, 2).locator('.nb-cards')).toHaveCount(0);
+  await expect(block(page, 3).locator('.nb-cards')).toHaveCount(0);
+  await expect(page.locator('#pgBlocks .nb-bar')).toHaveCount(0);          // sin barra de color a la izquierda
   await expect(block(page, 1).locator('.nb-cards i')).toHaveCount(1);
 });
 

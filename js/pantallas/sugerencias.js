@@ -12,6 +12,7 @@ import { typeIcon, getType, deckLang, nativeLang, typeIn } from './estudio.js';
 import { plural } from './mazos.js';
 import { openSheet, closeSheet, cardForm, readEditor, migrateDeckLangs } from './editor.js';
 import { savePageSoon, renderPage, curPage, commitBlockEl } from './apuntes.js';
+import { drawSugNote, paintSugReview } from './apuntes-revisar.js';
 import { deckMode, drawDeck, narrow } from './sugerencias-mazo.js';
 
 /* ===================== sugerir tarjetas ===================== */
@@ -245,11 +246,9 @@ export function paintSugMarks() {
   if (!sugMarksOn()) return;
   const hidden = sugHidden(p.id), count = new Map();
   for (const x of suggestFor(p, p.deck_id && S.decks.has(p.deck_id) ? p.deck_id : '')) if (!hidden.has(x.id)) count.set(x.blockId, (count.get(x.blockId) || 0) + 1);
-  for (const [id, n] of count) {
-    const nb = box.querySelector(`.nb[data-block="${id}"]`);
-    if (!nb) continue;
-    nb.insertAdjacentHTML('beforeend', `<button type="button" class="nb-sugdot" data-sug-block="${id}" tabindex="-1" title="${plural(n, 'pregunta sugerida', 'preguntas sugeridas')} de esta parte" aria-label="${plural(n, 'pregunta sugerida', 'preguntas sugeridas')}">${icon('sugerencia', { size: 15 })}</button>`);
-  }
+  // Ya no hay una ✨ por bloque: bajo el título, «N preguntas posibles · Revisar» (ver apuntes-revisar.js)
+  drawSugNote([...count.values()].reduce((a, b) => a + b, 0));
+  if (S.sugRev) paintSugReview();
 }
 const sugScroll = () => { const m = $('#sugMain'); if (m && S.sug) S.sug.scroll = m.scrollTop; };
 export function redrawSuggestions() { sugScroll(); drawSuggestions(); }

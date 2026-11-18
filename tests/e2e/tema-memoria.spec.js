@@ -213,8 +213,8 @@ test('el apunte del tema recién añadido: «Estudiar · 14», las de hoy', asyn
   await page.locator('.ex-hero [data-ex="read-tema"]').click();
   await expect(page.locator('.pg-top .pg-study')).toHaveText('Estudiar · 14');
   await expect(page.locator('.pg-top .pg-study')).toHaveAttribute('aria-label', 'Estudiar este apunte: 14 preguntas hoy');
-  // y en los apartados, «hoy» solo si no salen todas las suyas
-  for (const t of await page.locator('#pgBlocks .nb-sec:not([disabled])').allTextContents()) expect(t).toMatch(/^Estudiar \d+( hoy)?$/);
+  // y en cada apartado, la pastilla con sus preguntas
+  await expect(page.locator('#pgBlocks :is(.nb-h1, .nb-h2, .nb-h3) .nb-cards').first()).toBeVisible();
 });
 
 // Quien ya tenía el tema: si su apunte está tal cual lo añadió, pasa al nuevo (cada pregunta, también las suyas,

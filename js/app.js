@@ -23,7 +23,7 @@ import { getType, typeIn, cardModel, sayOrWarn, exitTarget, testVoices, pickMatc
 import { plural, crumbs, renderDeck, importFile, addAnki, download, exportDeck, deckMenu, closeDeckMenu, fromNoteSheet, linkNoteSheet, linkPage } from './pantallas/mazos.js';
 import { renderLibrary, createMenuHTML, importMenuHTML } from './pantallas/biblioteca.js';
 import { renderExplore, exploreClick, openPublicPreview, openBuiltinPreview, previewImport, pasteSheet, loadAiGuide, copyText, copyAiGuide, addPreview, dropPreviewTags } from './pantallas/explorar.js';
-import { clozeNow, toggleFmtPanel, changeType, kbTool, kbCard, quickJust, toggleConvert, openAllBlocks, pickConvert, filterAllBlocks, growTitle, fitCrumbs, commitBlockEl, pageMenu, pageDetails, pageWhere, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
+import { blockCardMore, clozeNow, toggleFmtPanel, changeType, kbTool, kbCard, quickJust, toggleConvert, openAllBlocks, pickConvert, filterAllBlocks, growTitle, fitCrumbs, commitBlockEl, pageMenu, pageDetails, pageWhere, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
 import { placeTblHandles, openTblMenu, closeTblMenu, tableEd, saveGrid, tableAction, tableKey } from './pantallas/apuntes-tablas.js';
 import { notesHelpSheet, showHelpTab } from './pantallas/apuntes-ayuda.js';
 import { aiCardsSheet, aiCopyOpts, previewCardsForPage, previewPastedPage, aiImport } from './pantallas/apuntes-ia.js';
@@ -32,6 +32,7 @@ import { renderProfile, renderStats, getPref, setPref, savePrefsSoon, seg, sw, n
 import { qsCheck, qsSkip, qsInsert, rvOn, readOn, setReadMode, startReview, stopReview, rvReveal, rvGrade, rvMake, rvKey, rvLeave, rvOffer, rvMakePending } from './pantallas/apuntes-repaso.js';
 import { focusPageBlock } from './pantallas/apuntes.js';
 import { tipDone } from './pantallas/apuntes-barra.js';
+import { startSugReview, endSugReview, showSug, sugMake, sugDiscard, sugEdit, sugTap } from './pantallas/apuntes-revisar.js';
 import { setMapView, cellClick, practiceResist, practiceCell, openFicha, practiceSel, clearMapSel } from './pantallas/mapa.js';
 import { askTrash, trashItem, renderTrash } from './pantallas/papelera.js';
 import { renderBye, renderByeDone } from './pantallas/borrar-cuenta.js';
@@ -151,6 +152,10 @@ document.addEventListener('click', async e => {
     if (eb && td && !getSelection()?.toString().trim()) return editBlock(eb.dataset.editBlock, { r: td.tagName === 'TH' ? 'h' : td.parentElement.rowIndex - 1, c: td.cellIndex });
     // Un enlace en un bloque que no se está editando se abre (no pasa a edición)
     if (eb && e.target.closest('a[href]')) return;
+    // Revisando las preguntas posibles: tocar lo subrayado enseña su tarjeta (y no se edita nada)
+    if (S.sugRev && e.target.closest('#pgBlocks')) return sugTap(e.clientX, e.clientY);
+    // En Leer, tocar un título con preguntas enseña las de su apartado
+    if (eb && readOn()) { const nb = eb.closest('.nb'); if (/\bnb-h[123]\b/.test(nb?.className || '') && nb.querySelector('.nb-cards')) return blockCardsSheet(eb.dataset.editBlock, true); return; }
     if (eb && !getSelection()?.toString().trim()) {
       // El cursor, donde se ha tocado (el texto pintado es el mismo Markdown con las marcas ocultas)
       const o = eb.classList.contains('md') ? selOffsets(eb) : null;
@@ -263,7 +268,7 @@ document.addEventListener('click', async e => {
   }
   if (ds.nfolder !== undefined) { Object.assign(S.org, { query: '', tagIds: [], archived: false }); S.libKind = 'all'; return go('decks', { folderId: ds.nfolder || null }); }
   if (ds.studySection) return startSession(`page:${S.pageId}:${ds.studySection}`);
-  if (ds.blockCards) return blockCardsSheet(ds.blockCards);
+  if (ds.blockCards) return blockCardsSheet(ds.blockCards, ds.sec ? true : null);
   if (ds.delBlock) return removeImageBlock(ds.delBlock);
   if (ds.tblmenu) return S.tblMenu ? closeTblMenu() : openTblMenu(b);
   if (ds.tbl) { const tid = b.closest('[data-table-ed]')?.dataset.tableEd || S.tblMenu?.id; return tid && tableAction(tid, ds.tbl); }
@@ -694,6 +699,14 @@ document.addEventListener('click', async e => {
     case 'kb-type': if (quickJust()) return; tipDone(); return toggleConvert();
     case 'kb-outdent': case 'kb-indent': case 'kb-row': case 'kb-col': case 'kb-tab': return kbTool(ds.act);
     case 'kb-card': return kbCard();
+    case 'sug-review': return startSugReview();
+    case 'sug-done': return endSugReview();
+    case 'sug-prev': return showSug(S.sugRev.i - 1);
+    case 'sug-next': return showSug(S.sugRev.i + 1);
+    case 'sug-make': return sugMake();
+    case 'sug-discard': return sugDiscard();
+    case 'sug-edit': return sugEdit();
+    case 'bq-more': closeSheet(); return blockCardMore(ds.block);
     case 'cv-all': return openAllBlocks();
     case 'kb-tip-ok': return tipDone();
     case 'map-resist': return practiceResist(ds.scope);

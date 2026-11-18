@@ -38,18 +38,27 @@ test('actualizar las sugerencias tras cambiar el apunte, conservando lo retocado
   await expect(page.locator('.sug')).toHaveCount(3);
 });
 
-test('la ✨ marca en el apunte lo que da tarjetas (también al escribir) y abre las de esa parte', async ({ page, seed }) => {
+test('bajo el título, «N preguntas posibles · Revisar» (también al escribir); «Revisar» subraya y enseña su tarjeta', async ({ page, seed }) => {
   await withPage(page, seed, '# Biología\n\nUn texto cualquiera sin nada especial.');
-  await expect(page.locator('#pgBlocks .nb-sugdot')).toHaveCount(0);
+  await expect(page.locator('#pgSugNote')).toBeHidden();
   await page.locator('#pgBlocks .nb').last().locator('.nb-text').click();
   await page.keyboard.press('End'); await page.keyboard.press('Enter');
   await page.locator('[data-block-input]').pressSequentially('Ribosoma: fabrica las proteínas.');
-  await expect(page.locator('#pgBlocks .nb-sugdot')).toHaveCount(1);
+  await expect(page.locator('#pgSugNote')).toContainText('1 pregunta posible');
   await page.keyboard.press('Escape');
-  await page.locator('#pgBlocks .nb-sugdot').click();
-  await expect(page.locator('.sug-only')).toBeVisible();
-  await expect(page.locator('.sug')).toHaveCount(1);
-  await expect(page.locator('.sug .sug-src')).toContainText('Ribosoma: fabrica las proteínas.');
+  await page.locator('#pgSugNote [data-act="sug-review"]').click();
+  await expect(page.locator('#sgStrip')).toContainText('Toca lo subrayado · 1 posible');
+  expect(await page.evaluate(() => [...(CSS.highlights.get('sug') || [])].map(r => r.toString()))).toEqual(['fabrica las proteínas.']);
+  // Tocar lo subrayado: su tarjeta, con «1 de 1»
+  const r = await page.evaluate(() => { const x = [...CSS.highlights.get('sug')][0].getBoundingClientRect(); return { x: x.left + x.width / 2, y: x.top + x.height / 2 }; });
+  await page.mouse.click(r.x, r.y);
+  await expect(page.locator('#sgCard')).toContainText('1 de 1');
+  await expect(page.locator('#sgCard .sg-q')).toContainText('ribosoma');
+  await expect(page.locator('[data-block-input]')).toHaveCount(0);           // revisando no se edita
+  await page.locator('#sgCard [data-act="sug-make"]').click();
+  await expect(page.locator('#pgBlocks .nb-cards')).toHaveCount(1);
+  await expect(page.locator('#sgStrip')).toHaveCount(0);                      // tras la última, se acaba
+  expect(await page.evaluate(() => CSS.highlights.has('sug'))).toBe(false);
 });
 
 test('sin sugerencias: consejos según cómo está escrito el apunte y cómo se eligen', async ({ page, seed }) => {

@@ -145,5 +145,5 @@ test('el tema de ejemplo se abre por el apunte; lo que pegas sigue empezando la 
   await expect(page.locator('#pgTitle')).toHaveValue('Por qué se te olvidan las cosas (y cómo evitarlo)');
   const r = await page.evaluate(async () => { const { S } = await import('/js/comun.js'); return { cards: S.cards.size, session: !!S.session, y: scrollY }; });
   expect(r).toEqual({ cards: 17, session: false, y: 0 });
-  await expect(page.locator('#pgBlocks .nb-sec').first()).toContainText('Estudiar');
+  await expect(page.locator('#pgBlocks :is(.nb-h1, .nb-h2, .nb-h3) .nb-cards').first()).toBeVisible();   // las preguntas de cada apartado
 });

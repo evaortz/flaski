@@ -73,7 +73,7 @@ test('tema destacado: «Añadir y leer» crea el apunte con sus preguntas y lo a
   expect(r.session).toBe(false);
   expect(r.y).toBe(0);
   // Se estudia desde el apunte: sus apartados tienen su botón «Estudiar»
-  await expect(page.locator('#pgBlocks .nb-sec').first()).toContainText('Estudiar');
+  await expect(page.locator('#pgBlocks :is(.nb-h1, .nb-h2, .nb-h3) .nb-cards').first()).toBeVisible();   // las preguntas de cada apartado
   await nav(page, 'Explorar');
   await expect(page.locator('.ex-hero [data-ex="open-tema"]')).toBeVisible();
 });
