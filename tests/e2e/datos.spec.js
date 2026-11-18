@@ -100,7 +100,8 @@ test('la copia de seguridad incluye los apuntes y el vínculo de sus tarjetas', 
   await page.locator('#pgBlocks .nb-text').first().click();
   await page.locator('[data-block-input]').evaluate(t => { const k = t.value.indexOf('su'); t.setSelectionRange(k, k + 2); document.dispatchEvent(new Event('selectionchange')); });
   await page.locator('[data-act="sel-card"]').click();
-  await page.locator('#fld-q').fill('¿Agua en turco?');
+  await page.locator('#qcForm [data-qc-edit]').first().click();
+  await page.locator('#qcForm textarea.qc-in').first().fill('¿Agua en turco?');
   await page.locator('.ed-foot button[type="submit"]').click();
   await expect(page.locator('.nb-cards')).toHaveText('1');
 

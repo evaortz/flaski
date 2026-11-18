@@ -167,6 +167,7 @@ async function cardFrom(page, i, palabra, pregunta) {
   await block(page, i).locator('.nb-text').click();
   await page.locator('[data-block-input]').evaluate((t, w) => { const k = t.value.indexOf(w); t.setSelectionRange(k, k + w.length); document.dispatchEvent(new Event('selectionchange')); }, palabra);
   await page.locator('[data-act="sel-card"]').click();
+  await page.locator('[data-qc-edit="q"]').click();                       // la tarjeta: se toca para editar
   await page.locator('#fld-q').fill(pregunta);
   await page.locator('.ed-foot button[type="submit"]').click();
   await expect(page.locator('#sheet')).toBeHidden();

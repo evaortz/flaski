@@ -32,6 +32,7 @@ import { renderProfile, renderStats, getPref, setPref, savePrefsSoon, seg, sw, n
 import { qsCheck, qsSkip, qsInsert, rvOn, readOn, setReadMode, startReview, stopReview, rvReveal, rvGrade, rvMake, rvKey, rvLeave, rvOffer, rvMakePending } from './pantallas/apuntes-repaso.js';
 import { focusPageBlock } from './pantallas/apuntes.js';
 import { tipDone } from './pantallas/apuntes-barra.js';
+import { questionSheet } from './pantallas/apuntes-pregunta.js';
 import { startSugReview, endSugReview, showSug, sugMake, sugDiscard, sugEdit, sugTap } from './pantallas/apuntes-revisar.js';
 import { setMapView, cellClick, practiceResist, practiceCell, openFicha, practiceSel, clearMapSel } from './pantallas/mapa.js';
 import { askTrash, trashItem, renderTrash } from './pantallas/papelera.js';
@@ -175,6 +176,7 @@ document.addEventListener('click', async e => {
   if (ds.nav) { S.session = null; return go(ds.nav, ds.nav === 'deck' ? {} : { cardQuery: '' }); }
   if (ds.nfmt) return formatSelection(ds.nfmt, ds.color);
   if (ds.convert) return pickConvert(ds.convert);
+  if (ds.qcCard) { const c = S.cards.get(ds.qcCard); if (c) return questionSheet({ card: c }); return; }
   if (ds.pageEmoji) return setPageIcon(ds.pageEmoji);
   if (ds.toc && b.closest('#sheetBody')) { closeSheet(); return gotoBlock(ds.toc); }
   if (ds.bop) return blockAction(ds.bop);

@@ -24,6 +24,7 @@ import { go } from '../app.js';
 
 import { TBL_EMPTY, placeTblHandles, tblAlign, editTable, commitTable, tablePaste, tableAction } from './apuntes-tablas.js';
 import { endSugReview } from './apuntes-revisar.js';
+import { questionSheet } from './apuntes-pregunta.js';
 import { drawKbBar, typingBlock, quickStart, quickMove, quickEnd, quickCancel, convertHTML, allBlocksHTML, kindOf, kindTile, KINDS, GROUPS } from './apuntes-barra.js';
 import { suggestFor, openSuggestions, scheduleSugMarks } from './sugerencias.js';
 import { sentences, plainText } from '../suggest.js';
@@ -2098,7 +2099,7 @@ export function cardFromSelection(kind) {
   if (!prefill) prefill = deckLang(deckId) ? { typeId: 'vocab', fields: { w: text } } : { typeId: 'basic', fields: { q: ask, a: text } };
   getSelection()?.removeAllRanges();
   S.pageSel = null;
-  cardForm(null, { deckId, prefill, source: { page_id: p.id, block_id: b.id } });
+  questionSheet({ deckId, prefill, source: { page_id: p.id, block_id: b.id } });
 }
 export function blockCardsSheet(blockId, sec = null) {
   const p = curPage(), b = p?.blocks.find(x => x.id === blockId);
@@ -2110,7 +2111,7 @@ export function blockCardsSheet(blockId, sec = null) {
   const when = c => { const pr = S.progress.get(c.id), st = statusOf([c]); return !pr ? 'Sin estudiar' : pr.due <= now ? `${statusLabel(st)} · toca hoy` : `${statusLabel(st)} · vuelve en ${fmtWhen(pr.due, now).replace(/^(\d+) d$/, (m, d) => (d === '1' ? '1 día' : `${d} días`))}`; };
   openSheet(`<h2>${isSec ? esc(toPlain(b.text) || 'Este apartado') : 'Preguntas de esta parte'}</h2>
     <ul class="bq-list">${list.map(c => `<li class="bq"><span class="bq-dot st-${statusOf([c])}" aria-hidden="true"></span><span class="bq-t"><b>${fmt(c.front)}</b><span class="bq-a">${fmt(c.back)}</span><small>${esc(when(c))}</small></span>
-      <button type="button" class="iconbtn bq-edit" data-card="${c.id}" aria-label="Editar la pregunta" title="Editar">${icon('pencil', { size: 18 })}</button></li>`).join('')}</ul>
+      <button type="button" class="iconbtn bq-edit" data-qc-card="${c.id}" aria-label="Editar la pregunta" title="Editar">${icon('pencil', { size: 18 })}</button></li>`).join('')}</ul>
     <div class="btnrow bq-foot"><button type="button" class="ghost" data-act="bq-more" data-block="${blockId}">＋ Otra</button><span class="spacer"></span>
       ${pend ? `<button type="button" class="primary" data-start="${scope}">${isSec ? 'Estudiar este apartado' : `Estudiar ${pend === 1 ? 'esta' : `estas ${pend}`}`}</button>` : '<span class="muted small">Todo al día</span>'}</div>`);
 }
@@ -2119,7 +2120,7 @@ export function blockCardMore(blockId) {
   const p = curPage();
   if (!p) return;
   const deckId = p.deck_id && S.decks.has(p.deck_id) ? p.deck_id : [...S.decks.values()].find(d => !d.archived)?.id;
-  cardForm(null, { deckId, source: { page_id: p.id, block_id: blockId } });
+  questionSheet({ deckId, source: { page_id: p.id, block_id: blockId } });
 }
 // Móvil: mientras escribes en un apunte con el teclado abierto, la barra de abajo se esconde (taparía la línea
 // que estás editando). Con el teclado cerrado vuelve, aunque el cursor siga en el bloque

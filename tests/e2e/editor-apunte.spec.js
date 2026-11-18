@@ -55,9 +55,8 @@ test('crear pregunta: panel a la derecha en el ordenador, hoja desde abajo en el
   await expect(page.locator('#fld-a')).toHaveValue('crédito');
   const sheet = page.locator('#sheet');
   await expect(sheet).toHaveClass(/sheet-side/);
-  await expect(page.locator('.ed-title > span')).toHaveText('Nueva pregunta');
-  await expect(page.locator('.ed-from')).toHaveText('de: La cadena');
-  await expect(block(page, 1)).toHaveClass(/is-src/);
+  await expect(page.locator('.qc-title')).toHaveText('Nueva pregunta');
+  await expect(page.locator('.qc-from')).toHaveText('de: La cadena');
   const vw = await page.evaluate(() => ({ width: document.documentElement.clientWidth, height: innerHeight }));
   const box = await page.locator('#sheetBody').boundingBox();
   if (info.project.name === 'escritorio') {
@@ -72,15 +71,17 @@ test('crear pregunta: panel a la derecha en el ordenador, hoja desde abajo en el
     expect(box.y).toBeGreaterThan(vw.height * 0.2);
   }
   // «Crear y otra»: la siguiente sale de la misma parte
-  await page.locator('.ed-foot [data-act="save-card-more"]').click();
-  await expect(page.locator('.ed-from')).toHaveText('de: La cadena');
+  await page.locator('#qcForm [data-act="qc-more"]').click();
+  await expect(page.locator('.qc-title')).toHaveText('Nueva pregunta · 2');
+  await expect(page.locator('.qc-from')).toHaveText('de: La cadena');
   await expect(block(page, 1).locator('.nb-cards')).toHaveText('1');
-  await page.locator('#fld-q').fill('¿Qué pasa con el crédito si suben los tipos?');
+  await page.locator('#fld-q').fill('¿Qué pasa con el crédito si suben los tipos?');   // la tarjeta, vacía y lista para escribir
+  await page.locator('#qcForm [data-act="qc-flip"]').click();
+  await page.locator('[data-qc-edit="a"]').click();
   await page.locator('#fld-a').fill('Sale más caro');
   await page.locator('.ed-foot button[type="submit"]').click();
   await expect(sheet).toBeHidden();
   await expect(block(page, 1).locator('.nb-cards')).toHaveText('2');
-  await expect(block(page, 1)).not.toHaveClass(/is-src/);
 });
 
 test('margen: cada bloque lleva el estado de las preguntas de su apartado', async ({ page, seed }) => {
