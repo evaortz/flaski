@@ -9,12 +9,12 @@ async function newPage(page, title) {
 const type = (page, text) => page.locator('[data-block-input]').pressSequentially(text);
 // Selecciona un trozo del bloque que se está editando (por su texto)
 const selectText = (page, w) => page.locator('[data-block-input]').evaluate((t, w) => { const k = t.value.indexOf(w); t.setSelectionRange(k, k + w.length); document.dispatchEvent(new Event('selectionchange')); }, w);
-// Un botón de la barra; en el móvil, lo que no cabe está en «…»
+// Un botón de formato: en la barra o, si no está, en el panel de «…»
 async function barBtn(page, sel) {
-  const b = page.locator(`#selBar ${sel}`);
-  if (await b.isVisible()) return b.click();
-  await page.locator('#selBar [data-act="fmt-more"]').click();
-  await page.locator(`#fmtMore ${sel}`).click();
+  const b = page.locator(`#selBar .sb-fmt ${sel}`);
+  if (await b.count() && await b.isVisible()) return b.click();
+  await page.locator('#selBar [data-act="fmt-panel"]').first().click();
+  await page.locator(`#fmtPanel ${sel}`).first().click();
 }
 const pasteInto = (page, html, text) => page.evaluate(([h, t]) => {
   const dt = new DataTransfer(); if (h) dt.setData('text/html', h); dt.setData('text/plain', t);
@@ -35,12 +35,12 @@ test('formato: negrita, color y fondo con la barra; se guarda en Markdown y las 
   await expect(page.locator('#selBar [data-nfmt="b"]')).toHaveAttribute('aria-pressed', 'true');
   // Color del texto y fondo, con el menú de colores
   await selectText(page, 'dónde');
-  await barBtn(page, '[data-act="fmt-colors"]');
-  await page.locator('#fmtColors [data-nfmt="color"][data-color="red"]').click();
+  await page.locator('#selBar [data-act="fmt-panel"]').first().click();
+  await page.locator('#fmtPanel [data-nfmt="color"][data-color="red"]').click();
   await expect(ed).toHaveJSProperty('value', 'El **locativo** indica <span style="color:red">dónde</span> está algo');
   await selectText(page, 'algo');
-  await barBtn(page, '[data-act="fmt-colors"]');
-  await page.locator('#fmtColors [data-nfmt="bg"][data-color="yellow"]').click();
+  await page.locator('#selBar [data-act="fmt-panel"]').first().click();
+  await page.locator('#fmtPanel [data-nfmt="bg"][data-color="yellow"]').click();
   await expect(ed).toHaveJSProperty('value', 'El **locativo** indica <span style="color:red">dónde</span> está ==algo==');
   // Atajos de teclado y deshacer
   await selectText(page, 'indica');

@@ -23,7 +23,7 @@ import { getType, typeIn, cardModel, sayOrWarn, exitTarget, testVoices, pickMatc
 import { plural, crumbs, renderDeck, importFile, addAnki, download, exportDeck, deckMenu, closeDeckMenu, fromNoteSheet, linkNoteSheet, linkPage } from './pantallas/mazos.js';
 import { renderLibrary, createMenuHTML, importMenuHTML } from './pantallas/biblioteca.js';
 import { renderExplore, exploreClick, openPublicPreview, openBuiltinPreview, previewImport, pasteSheet, loadAiGuide, copyText, copyAiGuide, addPreview, dropPreviewTags } from './pantallas/explorar.js';
-import { changeType, kbTool, kbCard, quickJust, toggleConvert, openAllBlocks, pickConvert, filterAllBlocks, growTitle, fitCrumbs, commitBlockEl, pageMenu, pageDetails, pageWhere, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
+import { clozeNow, toggleFmtPanel, changeType, kbTool, kbCard, quickJust, toggleConvert, openAllBlocks, pickConvert, filterAllBlocks, growTitle, fitCrumbs, commitBlockEl, pageMenu, pageDetails, pageWhere, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
 import { placeTblHandles, openTblMenu, closeTblMenu, tableEd, saveGrid, tableAction, tableKey } from './pantallas/apuntes-tablas.js';
 import { notesHelpSheet, showHelpTab } from './pantallas/apuntes-ayuda.js';
 import { aiCardsSheet, aiCopyOpts, previewCardsForPage, previewPastedPage, aiImport } from './pantallas/apuntes-ia.js';
@@ -618,7 +618,8 @@ document.addEventListener('click', async e => {
     case 'credits': return creditsSheet();
     case 'ruby-ok': return rubyApply();
     case 'ruby-del': return rubyApply(true);
-    case 'fmt-colors': return toggleColorMenu();
+    case 'fmt-colors': case 'fmt-panel': return toggleFmtPanel();
+    case 'fmt-help': S.helpTab = 'formato'; return notesHelpSheet();
     case 'fmt-more': return toggleFmtMore();
     case 'pg-undo': return histTravel(-1);
     case 'pg-redo': return histTravel(1);
@@ -635,7 +636,7 @@ document.addEventListener('click', async e => {
     case 'bsel-del': return blockAction('del');
     case 'bsel-clear': return clearBlockSel();
     case 'sel-card': return cardFromSelection('card');
-    case 'sel-cloze': return cardFromSelection('cloze');
+    case 'sel-cloze': return clozeNow();
     case 'sel-done': document.activeElement?.blur(); return getSelection()?.removeAllRanges();
     case 'goto-src': return S.edit?.source && gotoBlock(S.edit.source.block_id);
     case 'pick-type': return document.querySelector('#q-type') ? openQuickPicker() : openEditorPicker();

@@ -2,6 +2,8 @@
 //   **negrita** · *cursiva* · <u>subrayado</u> · ~~tachado~~ · `código` · ==resaltado==
 //   · <span style="color:red">texto en color</span> · <mark style="background:blue">fondo de color</mark>
 //   · [enlace](https://…) · \* (un asterisco tal cual)
+//   · <sup>exponente</sup> · <sub>subíndice</sub> · $fórmula$ · %%comentario%% (solo se ve al escribir)
+//   · #etiqueta · nota al pie[^1]
 // Además, lo que ya había: imágenes ![pie](img:id) y furigana 漢字[かんじ].
 // Sirve para pintar (apuntes y tarjetas), para el editor de los apuntes (que enseña las marcas solo donde
 // está el cursor) y para convertir lo que se pega. Sin dependencias de la interfaz: se prueba aparte.
@@ -16,7 +18,12 @@ const KANJI = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF々〆ヶ]/;
 const RUBY = /([\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF々〆ヶ]+)\[([^\]\n]+)\]/y;
 const WIKI = /\[\[([^[\]|\n]+?)(?:\|([^[\]\n]+?))?\]\]/y;
 const LINK = /\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s()<>]+)\)/y;
-const TAG = /<(\/?)(u|span|mark)((?:\s+style\s*=\s*"[^"<>]*")?)\s*>/yi;
+const TAG = /<(\/?)(u|sup|sub|span|mark)((?:\s+style\s*=\s*"[^"<>]*")?)\s*>/yi;
+// Fórmula: $…$ en una línea, sin espacio por dentro de los bordes y sin un número justo detrás del cierre («$5 y $10» no lo es)
+const FX = /\$(?=[^\s$])([^$\n]*?[^\s$\\])\$(?!\d)/y;
+const CM = /%%([\s\S]*?)%%/y;
+const HTAG = /#([\p{L}][\p{L}\p{N}_/-]*)/uy;
+const FN = /\[\^([\p{L}\p{N}_-]+)\](?!:)/uy;
 const ESCAPABLE = '\\*_~=`[]<>!#|';
 const isWS = c => !c || /\s/.test(c);
 const isPunct = c => !!c && /[\p{P}\p{S}]/u.test(c);
@@ -43,7 +50,7 @@ function findTicks(s, from, n, limit) {
 function tagInfo(m) {
   const name = m[2].toLowerCase(), style = m[3] || '';
   if (m[1]) return { name, close: true };
-  if (name === 'u') return style ? null : { name };
+  if (name === 'u' || name === 'sup' || name === 'sub') return style ? null : { name };
   if (name === 'span') { const c = colorName(/(?:^|[\s";])color\s*:\s*([a-z]+)/i.exec(style)?.[1]); return c ? { name, v: c } : null; }
   const bg = /background(?:-color)?\s*:\s*([a-z]+)/i.exec(style)?.[1];
   if (style && !colorName(bg)) return null;
@@ -68,6 +75,22 @@ export function parse(src) {
       const n = runLen(src, i, '`'), j = findTicks(src, i + n, n, limit);
       if (j > i + n) { atoms.push({ t: 'code', s: i, cs: i + n, ce: j, e: j + n }); i = j + n; } else i += n;
       continue;
+    }
+    if (ch === '$') {
+      FX.lastIndex = i; const m = FX.exec(src);
+      if (m && i + m[0].length <= limit) { atoms.push({ t: 'fx', s: i, cs: i + 1, ce: i + m[0].length - 1, e: i + m[0].length }); i += m[0].length; continue; }
+    }
+    if (ch === '%' && src[i + 1] === '%') {
+      CM.lastIndex = i; const m = CM.exec(src);
+      if (m && i + m[0].length <= limit) { atoms.push({ t: 'cm', s: i, cs: i + 2, ce: i + m[0].length - 2, e: i + m[0].length }); i += m[0].length; continue; }
+    }
+    if (ch === '#' && (i === 0 || /[\s(«"]/.test(src[i - 1]))) {
+      HTAG.lastIndex = i; const m = HTAG.exec(src);
+      if (m && i + m[0].length <= limit) { atoms.push({ t: 'tag', s: i, cs: i + 1, ce: i + m[0].length, e: i + m[0].length, v: m[1] }); i += m[0].length; continue; }
+    }
+    if (ch === '[' && src[i + 1] === '^') {
+      FN.lastIndex = i; const m = FN.exec(src);
+      if (m && i + m[0].length <= limit) { atoms.push({ t: 'fn', s: i, cs: i + 2, ce: i + m[0].length - 1, e: i + m[0].length, v: m[1] }); i += m[0].length; continue; }
     }
     if (ch === '!' && src[i + 1] === '[') {
       IMG.lastIndex = i; const m = IMG.exec(src);
@@ -112,7 +135,7 @@ export function parse(src) {
     while (k >= 0 && stack[k].name !== tg.name) k--;
     if (k < 0) continue;
     const o = stack[k]; stack.length = k;
-    containers.push({ t: o.name === 'u' ? 'u' : o.name === 'span' ? 'color' : 'bg', s: o.s, cs: o.e, ce: tg.s, e: tg.e, v: o.v });
+    containers.push({ t: ['u', 'sup', 'sub'].includes(o.name) ? o.name : o.name === 'span' ? 'color' : 'bg', s: o.s, cs: o.e, ce: tg.s, e: tg.e, v: o.v });
   }
   // Las que se cruzan con otra (mal anidadas) no cuentan
   containers.sort((a, b) => a.s - b.s || b.e - a.e);
@@ -172,7 +195,7 @@ function tree(src, nodes) {
   }
   return root;
 }
-const ATOMS = ['code', 'esc', 'img', 'ruby', 'wiki'];
+const ATOMS = ['code', 'esc', 'img', 'ruby', 'wiki', 'fx', 'cm', 'tag', 'fn'];
 // Recorre el árbol: texto suelto → onText(desde, hasta); nodo → onNode(nodo, () => su contenido ya pintado)
 function walk(src, node, onNode, onText) {
   let out = '', at = node.cs;
@@ -197,7 +220,7 @@ const imgTag = (id, alt = '') => `<img class="media" data-img="${id}" alt="${esc
 // Enlace a otro apunte (la app lo abre por su título)
 const wikiTag = (title, html) => `<a class="wl" href="#" data-wiki="${escHTML(title)}">${html}</a>`;
 const safeHref = u => (/^(https?:\/\/|mailto:)/i.test(u) ? escHTML(u) : '#');
-const TAGS = { b: 'b', i: 'i', s: 's', u: 'u' };
+const TAGS = { b: 'b', i: 'i', s: 's', u: 'u', sup: 'sup', sub: 'sub' };
 function inner(src, n, html) {
   if (TAGS[n.t]) return `<${TAGS[n.t]}>${html}</${TAGS[n.t]}>`;
   if (n.t === 'bg') return `<mark class="hl hl-${n.v}">${html}</mark>`;
@@ -215,6 +238,10 @@ export function toHTML(src) {
     if (n.t === 'wiki') return wikiTag(n.v, escHTML(src.slice(n.cs, n.ce)));
     if (n.t === 'img') return imgTag(n.id, n.alt);
     if (n.t === 'ruby') return `<ruby>${escHTML(src.slice(n.s, n.ce))}<rt>${escHTML(src.slice(n.rs, n.re))}</rt></ruby>`;
+    if (n.t === 'fx') return `<span class="fx">${escHTML(src.slice(n.cs, n.ce))}</span>`;
+    if (n.t === 'cm') return '';   // el comentario solo se ve al escribir
+    if (n.t === 'tag') return `<span class="htag">#${escHTML(n.v)}</span>`;
+    if (n.t === 'fn') return `<sup class="fn">${escHTML(n.v)}</sup>`;
     return inner(src, n, kids());
   }, text);
 }
@@ -237,6 +264,10 @@ export function toLiveHTML(src, a = -1, b = a) {
     if (n.t === 'wiki') return box(n, mk(n.s, n.cs) + wikiTag(n.v, raw(n.cs, n.ce)) + mk(n.ce, n.e));
     if (n.t === 'img') return box(n, `${mk(n.s, n.e)}${imgTag(n.id, n.alt).replace('<img ', '<img contenteditable="false" ')}`);
     if (n.t === 'ruby') return box(n, `<ruby>${raw(n.s, n.ce)}${mk(n.ce, n.rs)}<rt>${raw(n.rs, n.re)}</rt>${mk(n.re, n.e)}</ruby>`);
+    if (n.t === 'fx') return box(n, `${mk(n.s, n.cs)}<span class="fx">${raw(n.cs, n.ce)}</span>${mk(n.ce, n.e)}`);
+    if (n.t === 'cm') return box(n, `<span class="cm">${raw(n.s, n.e)}</span>`);
+    if (n.t === 'tag') return box(n, `<span class="htag">${raw(n.s, n.e)}</span>`);
+    if (n.t === 'fn') return box(n, `${mk(n.s, n.cs)}<sup class="fn">${raw(n.cs, n.ce)}</sup>${mk(n.ce, n.e)}`);
     return box(n, `${mk(n.s, n.cs)}${inner(src, n, kids())}${mk(n.ce, n.e)}`);
   }, text);
   // Un salto de línea al final no se vería sin algo detrás
@@ -251,6 +282,9 @@ export function toPlain(src) {
     if (n.t === 'wiki') return src.slice(n.cs, n.ce);
     if (n.t === 'img') return '';
     if (n.t === 'ruby') return src.slice(n.s, n.e);
+    if (n.t === 'fx') return src.slice(n.cs, n.ce);
+    if (n.t === 'cm' || n.t === 'fn') return '';
+    if (n.t === 'tag') return src.slice(n.s, n.e);
     return kids();
   }, (a, b) => src.slice(a, b));
 }
@@ -267,7 +301,7 @@ export function toRuns(src) {
       text(at, n.s);
       if (n.t === 'code') out.push({ text: src.slice(n.cs, n.ce), st: { ...st, code: true }, s: n.cs });
       else if (n.t === 'esc') out.push({ text: src[n.cs], st, s: n.cs });
-      else if (n.t === 'img' || n.t === 'ruby' || n.t === 'wiki') out.push({ text: src.slice(n.s, n.e), st, s: n.s, raw: true });
+      else if (['img', 'ruby', 'wiki', 'fx', 'cm', 'tag', 'fn'].includes(n.t)) out.push({ text: src.slice(n.s, n.e), st, s: n.s, raw: true });
       else go(n, { ...st, [n.t === 'link' ? 'href' : n.t]: n.v || true });
       at = n.e;
     }
@@ -286,13 +320,13 @@ export function sliceMarkdown(src, a, b) {
   }
   return fromRuns(runs);
 }
-const ORDER = ['href', 'color', 'bg', 'u', 's', 'b', 'i', 'code'];
-const opener = (k, v) => ({ b: '**', i: '*', s: '~~', u: '<u>', href: '[', color: `<span style="color:${v}">`, bg: v === 'yellow' ? '==' : `<mark style="background:${v}">` }[k]);
-const closer = (k, v) => ({ b: '**', i: '*', s: '~~', u: '</u>', href: `](${v})`, color: '</span>', bg: v === 'yellow' ? '==' : '</mark>' }[k]);
+const ORDER = ['href', 'color', 'bg', 'u', 'sup', 'sub', 's', 'b', 'i', 'code'];
+const opener = (k, v) => ({ b: '**', i: '*', s: '~~', u: '<u>', sup: '<sup>', sub: '<sub>', href: '[', color: `<span style="color:${v}">`, bg: v === 'yellow' ? '==' : `<mark style="background:${v}">` }[k]);
+const closer = (k, v) => ({ b: '**', i: '*', s: '~~', u: '</u>', sup: '</sup>', sub: '</sub>', href: `](${v})`, color: '</span>', bg: v === 'yellow' ? '==' : '</mark>' }[k]);
 // Lo que podría confundirse con una marca se escribe con «\» delante
 export const escapeMd = t => String(t).replace(/[\\*`]/g, '\\$&').replace(/~~/g, '\\~~').replace(/==/g, '\\==')
   .replace(/(^|[^\p{L}\p{N}])_|_(?=[^\p{L}\p{N}]|$)/gu, (m) => m.replace('_', '\\_'))
-  .replace(/<(?=\/?(?:u|span|mark)\b)/gi, '\\<');
+  .replace(/<(?=\/?(?:u|sup|sub|span|mark)\b)/gi, '\\<');
 const same = (x, y) => ORDER.every(k => (x[k] || false) === (y[k] || false));
 export function fromRuns(input) {
   // Los espacios de los bordes, fuera de las marcas («**hola** mundo», no «**hola **mundo»)
@@ -334,6 +368,7 @@ export function fromRuns(input) {
    tipo: 'b' 'i' 'u' 's' 'code' 'color' 'bg'. Con color 'default' se quita el color (o el fondo). */
 const MARKS = {
   b: () => ['**', '**'], i: () => ['*', '*'], u: () => ['<u>', '</u>'], s: () => ['~~', '~~'], code: () => ['`', '`'],
+  sup: () => ['<sup>', '</sup>'], sub: () => ['<sub>', '</sub>'], fx: () => ['$', '$'], cm: () => ['%%', '%%'], wiki: () => ['[[', ']]'],
   color: v => [`<span style="color:${v}">`, '</span>'], bg: v => (v === 'yellow' ? ['==', '=='] : [`<mark style="background:${v}">`, '</mark>']),
 };
 export const marksFor = (kind, v) => MARKS[kind](v);
@@ -401,7 +436,7 @@ export function toggleMark(src, a, b, kind, v = '') {
 // Los formatos que tiene un punto (o toda una selección) del texto: { b: true, color: 'red', … }
 export function marksAt(src, a, b = a) {
   const all = nodesOf(parse(src)), out = {};
-  for (const n of all) if (['b', 'i', 'u', 's', 'code', 'color', 'bg', 'link'].includes(n.t) && n.cs <= a && b <= n.ce) out[n.t] = n.v || true;
+  for (const n of all) if (['b', 'i', 'u', 's', 'code', 'color', 'bg', 'link', 'sup', 'sub', 'fx', 'cm', 'wiki', 'tag', 'fn'].includes(n.t) && n.cs <= a && b <= n.ce) out[n.t] = n.v || true;
   return out;
 }
 

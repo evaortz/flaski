@@ -109,8 +109,7 @@ test('Repasar no tapa las negritas que acaban en «:» y la pregunta de abajo no
   await page.locator('#pgBlocks .nb', { hasText: 'tres poderes' }).locator('.nb-text').click();
   await page.locator('[data-block-input]').evaluate(t => { const w = 'Estructura:', k = t.value.indexOf(w); t.setSelectionRange(k, k + w.length); document.dispatchEvent(new Event('selectionchange')); });
   await page.locator('#selBar [data-act="sel-cloze"]').click();
-  await page.locator('.ed-foot button[type="submit"], #sheetBody button[type="submit"]').first().click();
-  await expect(page.locator('#sheet')).toBeHidden();
+  await expect(page.locator('#toast')).toContainText('Hueco creado');   // «Hueco»: al momento, sin hoja
   await page.keyboard.press('Escape');
   await page.locator('[data-act="pg-mode"][data-mode="review"]').click();
   await expect(page.locator('#pgBlocks .rv-gap')).toHaveCount(2);                       // «1978» y el hueco; «Referéndum:» no

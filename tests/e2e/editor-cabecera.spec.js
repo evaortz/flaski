@@ -26,8 +26,7 @@ async function cloze(page, t, w) {
   await blockWith(page, t).locator('.nb-text').click();
   await page.locator('[data-block-input]').evaluate((el, w) => { const k = el.value.indexOf(w); el.setSelectionRange(k, k + w.length); document.dispatchEvent(new Event('selectionchange')); }, w);
   await page.locator('#selBar [data-act="sel-cloze"]').click();
-  await page.locator('.ed-foot button[type="submit"]').click();
-  await expect(page.locator('#sheet')).toBeHidden();
+  await expect(page.locator('#toast')).toContainText('Hueco creado');
   await page.keyboard.press('Escape');
 }
 

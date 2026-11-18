@@ -48,6 +48,12 @@ function helpContent() {
         row(c('[texto](https://…)'), '<a href="#" class="help-link">texto</a> (abre la web)', ''),
         row(c('[[Otro apunte]]'), '<a href="#" class="wl">Otro apunte</a> (abre ese apunte)', kb('[[')),
         row(c('漢字[かんじ]'), 'Furigana: <ruby>漢字<rt>かんじ</rt></ruby>', ''),
+        row(c('x<sup>2</sup>'), 'Exponente: x<sup>2</sup>', 'Barra → <b>…</b>'),
+        row(c('H<sub>2</sub>O'), 'Subíndice: H<sub>2</sub>O', 'Barra → <b>…</b>'),
+        row(c('$E = mc^2$'), 'Fórmula: <span class="fx">E = mc^2</span>', 'Barra → <b>…</b>'),
+        row(c('#tema'), 'Etiqueta: <span class="htag">#tema</span>', 'Barra → <b>…</b>'),
+        row(c('dato[^1]'), 'Nota al pie: dato<sup class="fn">1</sup> (su texto, al final: <code>[^1]: …</code>)', 'Barra → <b>…</b>'),
+        row(c('%%nota para mí%%'), 'Comentario: solo se ve al escribir; no sale al leer, repasar ni exportar', 'Barra → <b>…</b>'),
         row(c('\\*'), 'Un asterisco tal cual (sin formato)', ''),
       ])}
       <p class="hint">Sin texto seleccionado, un atajo da formato a la palabra donde está el cursor. Pulsar otra vez el mismo botón lo quita.</p>

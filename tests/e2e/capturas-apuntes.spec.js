@@ -84,7 +84,6 @@ test('capturas de los apuntes @ambos', async ({ page, seed }, info) => {
   for (const [t, w] of [['Cuando la inflación', 'BCE'], ['el crédito sale', 'crédito']]) {
     await select(t, w);
     await page.locator('#selBar [data-act="sel-cloze"]').click();
-    await page.locator('.ed-foot button[type="submit"]').click();
     await reset();
   }
   await page.waitForTimeout(4500);   // que se vaya el aviso «Pregunta añadida»

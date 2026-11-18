@@ -147,12 +147,9 @@ test('crear una tarjeta desde lo seleccionado, estudiarla y volver a los apuntes
   await page.locator('[data-block-input]').evaluate(t => { const i = t.value.indexOf('evde'); t.setSelectionRange(i, i + 4); document.dispatchEvent(new Event('selectionchange')); });
   await expect(page.locator('#selBar')).toBeVisible();
   await page.locator('[data-act="sel-cloze"]').click();
-  await expect(page.locator('.ed-typesel')).toContainText('Huecos');
-  await expect(page.locator('#fld-x')).toHaveValue('El locativo se forma con -de: {{evde}}.');
-  await expect(page.locator('.prop-link')).toContainText('Casos');
-  await page.locator('.ed-foot button[type="submit"]').click();
-  await expect(page.locator('#sheet')).toBeHidden();
+  await expect(page.locator('#toast')).toContainText('Hueco creado');   // «Hueco»: al momento, sin hoja
   await expect(page.locator('.nb-cards')).toHaveText('1');
+  expect(await page.evaluate(async () => { const { S } = await import('/js/comun.js'); const c = [...S.cards.values()][0]; return [c.type_id, c.fields.x, S.decks.get(c.deck_id).name]; })).toEqual(['cloze', 'El locativo se forma con -de: {{evde}}.', 'Historia']);
 
   // Al estudiarla, «Ver en los apuntes» lleva al bloque y se puede volver al estudio
   await page.locator('#nav').getByRole('button', { name: 'Hoy' }).click();

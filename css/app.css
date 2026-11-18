@@ -4184,3 +4184,62 @@ body.in-study:has(#net:not([hidden])) .studybar .sb-info .where{visibility:hidde
 .ar-l{--ar:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5'/%3E%3Cpath d='m12 19-7-7 7-7'/%3E%3C/svg%3E")}
 .ar-u{--ar:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 7-7 7 7'/%3E%3Cpath d='M12 19V5'/%3E%3C/svg%3E")}
 .ar-d{--ar:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14'/%3E%3Cpath d='m19 12-7 7-7-7'/%3E%3C/svg%3E")}
+
+/* ===== Editor de apuntes · con texto seleccionado: la barra azul (B, I, A, «…» y «Hueco | ＋ Pregunta») y el panel de formato ===== */
+#selBar.selbar{gap:4px;padding:6px 8px;border-radius:14px}
+#selBar.selbar .fmt-btns>.fmt{display:inline-flex}
+#selBar.selbar .fmt{height:36px;min-width:36px;border-radius:10px;font-size:16px}
+#selBar .fmt-a{color:#fff;text-decoration-color:var(--a,#fff);text-decoration-thickness:3px}
+#selBar .sb-kb{display:none;align-items:center;gap:6px;font-size:15px}
+#selBar.is-panel .sb-fmt{display:none}
+#selBar.is-panel .sb-kb{display:inline-flex}
+#selBar .sb-done,#selBar .fmt-morebtn{display:none!important}
+#selBar .selbar-sep{flex:1;width:auto;background:none;margin:0;align-self:auto}
+/* «Hueco | ＋ Pregunta», una pastilla lavanda doble */
+#selBar .sb-pill{display:inline-flex;align-items:center;height:36px;border-radius:18px;background:#EEEFFA;overflow:hidden;flex:none}
+#selBar .sb-pill button{height:36px;padding:0 12px;border:0;border-radius:0;background:transparent;color:var(--accent);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
+#selBar .sb-pill button:hover{background:rgba(47,61,181,.08)}
+#selBar .sb-pdiv{width:1px;height:20px;background:rgba(47,61,181,.25)}
+/* Móvil: a todo el ancho, encima del teclado (o del panel de formato) */
+@media (max-width:699px){
+  #selBar.selbar:not(.float){left:0;right:0;transform:none;bottom:var(--kb,0px);height:52px;box-sizing:border-box;border-radius:0;padding:0 8px;box-shadow:none;overflow:visible}
+  body.pg-fmtpanel #selBar.selbar:not(.float){bottom:var(--fp-h,450px)}
+}
+/* El panel de formato */
+.fmt-panel{position:fixed;left:0;right:0;bottom:0;z-index:16;height:var(--fp-h,450px);max-height:72vh;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;
+  padding:12px 12px calc(14px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.fmt-panel[hidden]{display:none}
+.fmt-panel.is-drop{right:auto;bottom:auto;width:396px;height:auto;max-height:min(520px,80vh);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(22,24,58,.18)}
+.fp-head{display:flex;align-items:center;gap:10px}
+.fp-head b{font-family:var(--font-head);font-size:15px;color:var(--fg)}
+.fp-clear{font-size:14px}
+.fp-help{width:28px;height:28px;border-radius:50%;border:1.5px solid var(--line-strong);background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:600;display:grid;place-items:center;padding:0}
+.fp-row{display:flex;gap:10px;width:100%}
+.fp-grp{flex:1 1 auto;display:flex;border:1.5px solid var(--line-strong);border-radius:12px;overflow:visible}
+.fp-it{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.fp-it + .fp-it .fp-b{border-left:1.5px solid var(--line-strong)}
+.fp-b{width:100%;height:42px;border:0;background:transparent;color:var(--fg);font:inherit;font-size:16px;display:grid;place-items:center;padding:0;cursor:pointer}
+.fp-it:first-child .fp-b{border-radius:10px 0 0 10px}
+.fp-it:last-child .fp-b{border-radius:0 10px 10px 0}
+.fp-it:only-child .fp-b{border-radius:10px}
+.fp-b[aria-pressed="true"]{background:var(--soft)}
+.fp-b:hover{background:var(--hover)}
+.fp-grp{flex-wrap:nowrap;align-items:flex-start;padding-bottom:0}
+.fp-row{align-items:flex-start}
+.fp-it small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;margin-bottom:-18px;transform:translateY(22px)}
+.fp-row{margin-bottom:18px}
+.fp-b b{font-weight:700}.fp-b i{font-family:Georgia,serif}
+.fp-b ruby{font-size:15px}.fp-b rt{font-size:8px}
+.fp-h{margin:4px 2px 0;font-size:12px;font-weight:600;color:var(--muted)}
+.fp-sw{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.fp-sw::-webkit-scrollbar{display:none}
+.fp-col{flex:none;width:34px;height:34px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);font:inherit;font-size:16px;font-weight:700;display:grid;place-items:center;padding:0;cursor:pointer;color:var(--fg)}
+.fp-hl.hl-default{color:var(--muted)}
+/* Los estilos nuevos del texto */
+.fx{font-family:"Cambria Math","STIX Two Math","Times New Roman",serif;font-style:italic;font-size:1.05em;padding:0 2px;border-radius:4px;background:var(--hover)}
+.htag{color:var(--accent);background:var(--soft);border-radius:6px;padding:0 4px}
+.fn{color:var(--accent);font-weight:700;font-size:.7em}
+.cm{color:var(--muted);background:repeating-linear-gradient(90deg,var(--hover) 0 6px,transparent 6px 8px);border-radius:4px;font-style:italic}
+.pg-body:is(.is-read,.is-review) .fm-cm{display:none}
+/* Lo que ya es hueco de una pregunta, marcado en el texto */
+::highlight(gap){background-color:rgba(47,61,181,.10);text-decoration:underline 2px #2F3DB5;text-underline-offset:3px}

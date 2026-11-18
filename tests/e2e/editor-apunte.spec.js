@@ -21,31 +21,24 @@ test('barra de lo seleccionado: cobalto; pulsarla no quita la selección y se pu
   await select(page, 1, 'crédito');
   const bar = page.locator('#selBar');
   await expect(bar).toHaveCSS('background-color', 'rgb(47, 61, 181)');
-  await expect(bar.locator('.sb-card')).toHaveText('＋ Crear pregunta');
+  await expect(bar.locator('.sb-card')).toHaveText('＋ Pregunta');
   await expect(bar.locator('.sb-cloze')).toHaveText('Hueco');
-  if (info.project.name === 'escritorio') {
-    for (const k of ['b', 'i', 'u', 's', 'code']) await expect(bar.locator(`[data-nfmt="${k}"]`)).toBeVisible();
-    await expect(bar.locator('[data-act="fmt-colors"]')).toBeVisible();
-    await expect(bar.locator('[data-act="fmt-more"]')).toBeHidden();
-  } else {
-    // En el móvil, lo que no cabe va en «…» (y sigue funcionando sin perder la selección)
-    await expect(bar.locator('[data-nfmt="u"]')).toBeHidden();
-    await bar.locator('[data-act="fmt-more"]').click();
-    await page.locator('#fmtMore [data-nfmt="u"]').click();
-    await expect(ed(page)).toHaveJSProperty('value', 'Si suben los tipos, el <u>crédito</u> sale más caro.');
-    await expect(ed(page)).toBeFocused();
-    await page.keyboard.press('Control+z');
-    await expect(ed(page)).toHaveJSProperty('value', 'Si suben los tipos, el crédito sale más caro.');
-    await select(page, 1, 'crédito');
-  }
+  // Negrita, cursiva, color y «…» (el resto del formato, en el panel; sin perder la selección)
+  for (const k of ['[data-nfmt="b"]', '[data-nfmt="i"]', '.sb-color', '[data-act="fmt-panel"]']) await expect(bar.locator(`.sb-fmt ${k}`)).toBeVisible();
+  await bar.locator('.sb-fmt [data-act="fmt-panel"]').click();
+  await page.locator('#fmtPanel [data-nfmt="u"]').click();
+  await expect(ed(page)).toHaveJSProperty('value', 'Si suben los tipos, el <u>crédito</u> sale más caro.');
+  await expect(ed(page)).toBeFocused();
+  await page.keyboard.press('Control+z');
+  await expect(ed(page)).toHaveJSProperty('value', 'Si suben los tipos, el crédito sale más caro.');
+  await select(page, 1, 'crédito');
   // Negrita con un clic de verdad: el editor sigue activo y con lo mismo seleccionado
   await bar.locator('[data-nfmt="b"]').click();
   await expect(ed(page)).toHaveJSProperty('value', 'Si suben los tipos, el **crédito** sale más caro.');
   await expect(ed(page)).toBeFocused();
   expect(await ed(page).evaluate(t => t.value.slice(t.selectionStart, t.selectionEnd))).toBe('crédito');
   // Otro botón seguido, sobre la misma selección
-  if (info.project.name === 'escritorio') await bar.locator('[data-nfmt="i"]').click();
-  else { await bar.locator('[data-act="fmt-more"]').click(); await page.locator('#fmtMore [data-nfmt="i"]').click(); }   // a 375 px la cursiva va en «…»
+  await bar.locator('[data-nfmt="i"]').click();
   await expect(ed(page)).toHaveJSProperty('value', 'Si suben los tipos, el ***crédito*** sale más caro.');
   // Deshacer paso a paso
   await page.keyboard.press('Control+z');
@@ -57,9 +50,9 @@ test('barra de lo seleccionado: cobalto; pulsarla no quita la selección y se pu
 test('crear pregunta: panel a la derecha en el ordenador, hoja desde abajo en el móvil; el apunte sigue a la vista @ambos', async ({ page, seed }, info) => {
   await setup(page, seed);
   await select(page, 1, 'crédito');
-  await page.locator('#selBar [data-act="sel-cloze"]').click();
-  // «Hueco» hace lo de siempre: el hueco en el texto del bloque
-  await expect(page.locator('#fld-x')).toHaveValue('Si suben los tipos, el {{crédito}} sale más caro.');
+  await page.locator('#selBar [data-act="sel-card"]').click();
+  // «＋ Pregunta»: la frase con su hueco como pregunta y lo seleccionado como respuesta
+  await expect(page.locator('#fld-a')).toHaveValue('crédito');
   const sheet = page.locator('#sheet');
   await expect(sheet).toHaveClass(/sheet-side/);
   await expect(page.locator('.ed-title > span')).toHaveText('Nueva pregunta');
@@ -82,7 +75,8 @@ test('crear pregunta: panel a la derecha en el ordenador, hoja desde abajo en el
   await page.locator('.ed-foot [data-act="save-card-more"]').click();
   await expect(page.locator('.ed-from')).toHaveText('de: La cadena');
   await expect(block(page, 1).locator('.nb-cards')).toHaveText('1');
-  await page.locator('#fld-x').fill('Si suben los {{tipos}}, el crédito sale más caro.');
+  await page.locator('#fld-q').fill('¿Qué pasa con el crédito si suben los tipos?');
+  await page.locator('#fld-a').fill('Sale más caro');
   await page.locator('.ed-foot button[type="submit"]').click();
   await expect(sheet).toBeHidden();
   await expect(block(page, 1).locator('.nb-cards')).toHaveText('2');
@@ -93,8 +87,7 @@ test('margen: cada bloque lleva el estado de las preguntas de su apartado', asyn
   await setup(page, seed);
   await select(page, 1, 'crédito');
   await page.locator('#selBar [data-act="sel-cloze"]').click();
-  await page.locator('.ed-foot button[type="submit"]').click();
-  await expect(page.locator('#sheet')).toBeHidden();
+  await expect(page.locator('#toast')).toContainText('Hueco creado');   // «Hueco»: al momento, sin hoja
   // El título y su párrafo, sin estudiar; «Otra parte» no tiene preguntas
   await expect(block(page, 0).locator('.nb-bar')).toHaveClass(/st-new/);
   await expect(block(page, 1).locator('.nb-bar')).toHaveClass(/st-new/);
@@ -111,9 +104,6 @@ test('móvil: si el navegador no dice dónde está el teclado, la barra se queda
   const vh = page.viewportSize().height, box = await page.locator('#selBar').boundingBox();
   expect(box.y + box.height).toBeLessThanOrEqual(vh);
   expect(box.y).toBeGreaterThan(vh / 2);
-  await expect(page.locator('#selBar .sb-done')).toBeVisible();
-  await page.locator('#selBar .sb-done').click();
-  await expect(page.locator('#selBar')).toBeHidden();
 });
 
 test('entre 700 y 960 px, «Nueva pregunta» sale como hoja desde abajo @ambos', async ({ page, seed }, info) => {

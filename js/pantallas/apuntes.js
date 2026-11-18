@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { folderPath, iconText } from '../org.js';
 import { readPdf, pdfToBlocks } from '../pdf.js';
 import { storeImage, imageType, newImageId, flushUploads, imageBlob } from '../media.js';
-import { toHTML, toLiveHTML, toPlain, toggleMark, marksAt, COLORS as TEXT_COLORS, COLOR_LABEL } from '../inline.js';
+import { toHTML, toLiveHTML, toPlain, toggleMark, marksAt, parse, nodesOf, COLORS as TEXT_COLORS, COLOR_LABEL } from '../inline.js';
 import { makeLive, liveSet, selOffsets, textOffset } from '../liveedit.js';
 import { htmlToBlocks } from '../paste.js';
 import { writeZip, safeName, pageImageIds, markdownWithImages, pageToHTML, pageToDocx, docxToHTML, csvToBlocks, markdownToPage, plainTextToPage, boldLabels, titleFromFile, markdownImageRefs } from '../notesio.js';
@@ -12,12 +12,12 @@ import { readZip } from '../zip.js';
 import { BLOCK_MENU, NO_TEXT, olNumbers, newBlock, blockId, hiddenIds, unitOf, moveBlocks, canIndent, INDENTABLE, MAX_INDENT, findAll, backlinks, renameLinks, sameTitle, imageBlock, textToBlocks, splitBlock, mergeBlocks, clozeFrom, pageTitle, parseTable, isTableText, tableToMarkdown, cardsStatus, sectionIds, STATUS, pageToMarkdown } from '../pages.js';
 import { $, main, S, esc, imgHTML, fmt, plain, cardList, toast, toastAction, fail, tagChips, algo } from '../comun.js';
 import { saveSnapSoon } from './cuenta.js';
-import { deckLang, todayQueue } from './estudio.js';
+import { deckLang, todayQueue, getType } from './estudio.js';
 import { hasMap, mapOn, mapSeg, mapHTML } from './mapa.js';
 import { qsBodyHTML, qsCreate, qsSkip, qsHide, qsFollow, rvOn, readOn, drawReview, modeSeg, reviewIntro } from './apuntes-repaso.js';
 import { plural, statusChip, download } from './mazos.js';
 import { seg } from './perfil.js';
-import { openSheet, closeSheet, folderSelect, deckOptions, cardForm, autoGrow, pickImage, saveImage, imageIntoField, imageFile, occSetImage } from './editor.js';
+import { openSheet, closeSheet, folderSelect, deckOptions, cardForm, autoGrow, pickImage, saveImage, imageIntoField, imageFile, occSetImage, saveNote } from './editor.js';
 import { go } from '../app.js';
 
 import { TBL_EMPTY, placeTblHandles, tblAlign, editTable, commitTable, tablePaste, tableAction } from './apuntes-tablas.js';
@@ -217,32 +217,7 @@ export function renderPage() {
     <nav id="pgToc" class="pg-toc" aria-label="Índice del apunte" hidden></nav>
     <div id="blkBar" class="selbar blk-bar" role="toolbar" aria-label="Bloques seleccionados" hidden></div>
     <div id="kbBar" class="kb-bar" role="toolbar" aria-label="Al escribir"></div>
-    <div id="selBar" class="selbar" role="toolbar" aria-label="Con el texto seleccionado" hidden>
-      <div class="fmt-btns" role="group" aria-label="Formato">
-        <button type="button" class="fmt" data-nfmt="b" title="Negrita · **texto** (Ctrl+B)" aria-label="Negrita"><b>B</b></button>
-        <button type="button" class="fmt" data-nfmt="i" title="Cursiva · *texto* (Ctrl+I)" aria-label="Cursiva"><i>I</i></button>
-        <button type="button" class="fmt" data-nfmt="u" title="Subrayado · &lt;u&gt;texto&lt;/u&gt; (Ctrl+U)" aria-label="Subrayado"><u>U</u></button>
-        <button type="button" class="fmt" data-nfmt="s" title="Tachado · ~~texto~~ (Ctrl+Mayús+S)" aria-label="Tachado"><s>S</s></button>
-        <button type="button" class="fmt" data-nfmt="code" title="Código · \`texto\` (Ctrl+E)" aria-label="Código">${icon('code', { size: 15 })}</button>
-        <button type="button" class="fmt fmt-color" data-act="fmt-colors" title="Color del texto o del fondo" aria-label="Color" aria-haspopup="true" aria-expanded="false"><span class="fmt-a">A</span>${icon('chevron-down', { size: 12 })}</button>
-        <button type="button" class="fmt fmt-morebtn" data-act="fmt-more" title="Más formato" aria-label="Más formato" aria-haspopup="true" aria-expanded="false">${icon('ellipsis', { size: 16 })}</button>
-      </div>
-      <span class="selbar-sep" aria-hidden="true"></span>
-      <button type="button" class="sb-card" data-act="sel-card">＋ Crear pregunta</button>
-      <button type="button" class="sb-cloze" data-act="sel-cloze" title="Convertir en hueco">Hueco</button>
-      <button type="button" class="sb-done" data-act="sel-done">Hecho</button></div>
-    <div id="fmtMore" class="fmt-more" role="menu" aria-label="Más formato" hidden>
-      <button type="button" role="menuitem" class="fmt fmt-more-i" data-nfmt="i" aria-label="Cursiva"><i>I</i></button>
-      <button type="button" role="menuitem" class="fmt" data-nfmt="u" aria-label="Subrayado"><u>U</u></button>
-      <button type="button" role="menuitem" class="fmt" data-nfmt="s" aria-label="Tachado"><s>S</s></button>
-      <button type="button" role="menuitem" class="fmt" data-nfmt="code" aria-label="Código">${icon('code', { size: 15 })}</button>
-      <button type="button" role="menuitem" class="fmt fmt-color" data-act="fmt-colors" aria-label="Color" aria-haspopup="true"><span class="fmt-a">A</span>${icon('chevron-down', { size: 12 })}</button></div>
-    <div id="fmtColors" class="fmt-colors" role="menu" aria-label="Color" hidden>
-      <p class="fmt-h">Color del texto</p>
-      <div class="fmt-grid">${['default', ...TEXT_COLORS].map(c => `<button type="button" role="menuitem" class="fmt-sw" data-nfmt="color" data-color="${c}" title="${c === 'default' ? 'Predeterminado' : COLOR_LABEL[c]}" aria-label="Texto ${c === 'default' ? 'predeterminado' : COLOR_LABEL[c].toLowerCase()}"><span class="tc-${c}">A</span></button>`).join('')}</div>
-      <p class="fmt-h">Fondo</p>
-      <div class="fmt-grid">${['default', ...TEXT_COLORS].map(c => `<button type="button" role="menuitem" class="fmt-sw fmt-bg hl-${c}" data-nfmt="bg" data-color="${c}" title="${c === 'default' ? 'Sin fondo' : `Fondo ${COLOR_LABEL[c].toLowerCase()}`}" aria-label="Fondo ${c === 'default' ? 'ninguno' : COLOR_LABEL[c].toLowerCase()}">A</button>`).join('')}</div>
-    </div>`;
+    ${selBarHTML()}`;
   histStart(p);
   if (S.bsel?.pageId !== p.id) S.bsel = null;
   growTitle();
@@ -251,6 +226,102 @@ export function renderPage() {
   afterBlocksDrawn();
   drawReview();
   pageWhere();
+}
+/* ---------- Con texto seleccionado: la barra azul y el panel de formato ---------- */
+// El último color de texto usado (la «A» de la barra lo pone de un toque)
+const LAST_COLOR = 'flaski-ultimo-color';
+export const lastColor = () => { try { return localStorage.getItem(LAST_COLOR) || 'red'; } catch { return 'red'; } };
+const FB = (kind, glyph, label, extra = '') => `<span class="fp-it"><button type="button" class="fp-b" data-nfmt="${kind}" aria-label="${label}" title="${label}" ${extra}>${glyph}</button><small aria-hidden="true">${label}</small></span>`;
+const GL = { b: '<b>B</b>', i: '<i>I</i>', u: '<u>U</u>', s: '<s>S</s>', sup: 'x<sup>2</sup>', sub: 'x<sub>2</sub>', fx: '<span class="fx">∑</span>', tag: '#', fn: '¹', ruby: '<ruby>漢<rt>かん</rt></ruby>' };
+function selBarHTML() {
+  const c = lastColor();
+  return `<div id="selBar" class="selbar" role="toolbar" aria-label="Con el texto seleccionado" hidden>
+      <span class="sb-fmt fmt-btns" role="group" aria-label="Formato">
+        <button type="button" class="fmt" data-nfmt="b" title="Negrita · **texto** (Ctrl+B)" aria-label="Negrita"><b>B</b></button>
+        <button type="button" class="fmt" data-nfmt="i" title="Cursiva · *texto* (Ctrl+I)" aria-label="Cursiva"><i>I</i></button>
+        <button type="button" class="fmt sb-color" data-nfmt="color" data-color="${c}" title="Color: ${COLOR_LABEL[c].toLowerCase()}" aria-label="Color ${COLOR_LABEL[c].toLowerCase()}"><span class="fmt-a" style="--a:var(--c-${c})">A</span></button>
+        <button type="button" class="fmt" data-act="fmt-panel" title="Más formato" aria-label="Más formato" aria-haspopup="true" aria-expanded="false">${icon('ellipsis', { size: 18 })}</button>
+      </span>
+      <span class="sb-kb"><button type="button" class="fmt" data-act="fmt-panel" aria-label="Volver al teclado" title="Volver">${icon('keyboard', { size: 20 })}</button><b>Formato</b></span>
+      <span class="spacer selbar-sep"></span>
+      <span class="sb-pill"><button type="button" class="sb-cloze" data-act="sel-cloze" title="Convertir en hueco">Hueco</button><span class="sb-pdiv" aria-hidden="true"></span><button type="button" class="sb-card" data-act="sel-card">＋ Pregunta</button></span>
+      <button type="button" class="sb-done" data-act="sel-done">Hecho</button></div>
+    <div id="fmtPanel" class="fmt-panel" role="dialog" aria-label="Formato" hidden>
+      <div class="fp-head"><b>Estilo</b><span class="spacer"></span><button type="button" class="link fp-clear" data-nfmt="clear">Quitar formato</button><button type="button" class="fp-help" data-act="fmt-help" aria-label="Formato y atajos" title="Formato y atajos">?</button></div>
+      <div class="fp-row"><span class="fp-grp">${FB('b', GL.b, 'Negrita')}${FB('i', GL.i, 'Cursiva')}${FB('u', GL.u, 'Subrayado')}${FB('s', GL.s, 'Tachado')}</span><span class="fp-grp">${FB('code', icon('code', { size: 18 }), 'Código')}${FB('fx', GL.fx, 'Fórmula')}</span></div>
+      <div class="fp-row"><span class="fp-grp">${FB('sup', GL.sup, 'Exponente')}${FB('sub', GL.sub, 'Subíndice')}</span><span class="fp-grp">${FB('link', icon('link', { size: 18 }), 'Enlace web')}${FB('wiki', icon('notebook-text', { size: 18 }), 'Enlace a apunte')}</span></div>
+      <div class="fp-row"><span class="fp-grp">${FB('tag', GL.tag, 'Etiqueta')}${FB('fn', GL.fn, 'Nota al pie')}${FB('cm', icon('message-square', { size: 18 }), 'Comentario')}</span><span class="fp-grp">${FB('ruby', GL.ruby, 'Furigana')}</span></div>
+      <p class="fp-h">Color del texto</p>
+      <div class="fp-sw">${['default', ...TEXT_COLORS].map(c => `<button type="button" class="fp-col" data-nfmt="color" data-color="${c}" aria-label="Texto ${c === 'default' ? 'sin color' : COLOR_LABEL[c].toLowerCase()}" title="${c === 'default' ? 'Sin color' : COLOR_LABEL[c]}"><span class="tc-${c}">A</span></button>`).join('')}</div>
+      <p class="fp-h">Resaltar</p>
+      <div class="fp-sw">${['default', ...TEXT_COLORS].map(c => `<button type="button" class="fp-col fp-hl hl-${c}" data-nfmt="bg" data-color="${c}" aria-label="Resaltar ${c === 'default' ? 'sin color' : COLOR_LABEL[c].toLowerCase()}" title="${c === 'default' ? 'Sin resaltar' : COLOR_LABEL[c]}">${c === 'default' ? icon('ban', { size: 16 }) : ''}</button>`).join('')}</div>
+    </div>`;
+}
+// «…» de la barra: el panel de formato (en el sitio del teclado; en el ordenador, debajo de la barra)
+export function toggleFmtPanel(force) {
+  const pn = $('#fmtPanel'), bar = $('#selBar');
+  if (!pn || !bar) return;
+  const open = force ?? pn.hidden;
+  pn.hidden = !open;
+  bar.classList.toggle('is-panel', open);
+  document.body.classList.toggle('pg-fmtpanel', open);
+  bar.querySelector('.sb-fmt [data-act="fmt-panel"]')?.setAttribute('aria-expanded', String(open));
+  const ed = document.activeElement?._live ? document.activeElement : null;
+  if (ed) { if (open) ed.setAttribute('inputmode', 'none'); else ed.removeAttribute('inputmode'); }
+  if (open) placeFmtPanel();
+}
+const closeFmtPanel = () => { if (!$('#fmtPanel')?.hidden) toggleFmtPanel(false); };
+function placeFmtPanel() {
+  const pn = $('#fmtPanel'), bar = $('#selBar');
+  if (!pn || pn.hidden || !bar) return;
+  if (!bar.classList.contains('float')) { pn.classList.remove('is-drop'); pn.style.left = pn.style.top = ''; return; }
+  pn.classList.add('is-drop');
+  const r = bar.getBoundingClientRect(), w = pn.offsetWidth, h = pn.offsetHeight;
+  pn.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
+  pn.style.top = `${r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)}px`;
+}
+// «a» con el último color: el botón de la barra lo recuerda
+function rememberColor(c) {
+  if (!c || c === 'default') return;
+  try { localStorage.setItem(LAST_COLOR, c); } catch { /* sin almacenamiento */ }
+  const b = $('#selBar .sb-color');
+  if (b) { b.dataset.color = c; b.querySelector('.fmt-a').style.setProperty('--a', `var(--c-${c})`); b.setAttribute('aria-label', `Color ${COLOR_LABEL[c].toLowerCase()}`); b.title = `Color: ${COLOR_LABEL[c].toLowerCase()}`; }
+}
+// Los estilos que no son una marca a los dos lados: quitar formato, enlaces, etiqueta, nota al pie y furigana
+function specialFormat(kind, src, a, b) {
+  const sel = src.slice(a, b);
+  if (kind === 'clear') {
+    const all = nodesOf(parse(src));
+    // Todo lo que toca la selección, entero (también si solo se ha seleccionado lo de dentro)
+    for (let changed = true; changed;) { changed = false; for (const n of all) if (n.s < b && n.e > a && (n.s < a || n.e > b)) { a = Math.min(a, n.s); b = Math.max(b, n.e); changed = true; } }
+    // (un comentario deja su texto; una nota al pie, su número)
+    const plainSel = toPlain(src.slice(a, b).replace(/%%([\s\S]*?)%%/g, '$1').replace(/\[\^([^\]]+)\]/g, '$1'));
+    return { text: src.slice(0, a) + plainSel + src.slice(b), a, b: a + plainSel.length };
+  }
+  if (kind === 'link') { const t = `[${sel || 'enlace'}](https://)`; return { text: src.slice(0, a) + t + src.slice(b), a: a + t.length - 9, b: a + t.length - 1 }; }
+  if (kind === 'tag') { const t = '#' + (sel.trim().replace(/\s+/g, '-') || 'tema'); return { text: src.slice(0, a) + t + src.slice(b), a: a + 1, b: a + t.length }; }
+  if (kind === 'ruby') {
+    if (!sel || ![...sel].every(ch => /[㐀-䶿一-鿿豈-﫿々〆ヶ]/.test(ch))) { toast('Selecciona los kanji para ponerles su lectura'); return null; }
+    return { text: src.slice(0, b) + '[]' + src.slice(b), a: b + 1, b: b + 1 };
+  }
+  if (kind === 'fn') {
+    const p = curPage(), used = new Set((p?.blocks || []).flatMap(x => [...String(x.text).matchAll(/\[\^(\d+)\]/g)].map(m => +m[1])));
+    let n = 1; while (used.has(n)) n++;
+    S.fnAdd = n;   // su definición va al final del apunte (al salir del bloque)
+    return { text: src.slice(0, b) + `[^${n}]` + src.slice(b), a: b + String(n).length + 3, b: b + String(n).length + 3 };
+  }
+  return undefined;
+}
+function addFootnote() {
+  const n = S.fnAdd, p = curPage();
+  S.fnAdd = null;
+  if (!n || !p) return;
+  const nb = newBlock();
+  nb.text = `[^${n}]: `;
+  p.blocks.push(nb);
+  savePageSoon(p);
+  $('#pgBlocks')?.insertAdjacentHTML('beforeend', blockHTML(nb, [], blockCtx(p)));
+  toast(`Nota ${n} añadida al final del apunte: escribe allí su texto`);
 }
 // «…» del apunte: tres grupos (este apunte, preguntas y más)
 const pageHeads = p => p.blocks.filter(b => ['h1', 'h2', 'h3'].includes(b.type) && toPlain(b.text).trim());
@@ -385,6 +456,8 @@ export function redrawBlocks(editId, caret) {
 }
 // Tras pintar los bloques: el índice, los enlaces de otros apuntes, la búsqueda abierta y la selección
 function afterBlocksDrawn() {
+  paintGaps();
+  refreshStudy();
   updateToc();
   updateLinks();
   if (S.find?.open) runFind(true);
@@ -604,7 +677,7 @@ function copyBlocks(e, cut) {
   if (a?._live || a?.matches?.('input, textarea')) return;
   const p = curPage(), ids = selIds(), blocks = p.blocks.filter(b => ids.includes(b.id));
   e.preventDefault();
-  e.clipboardData.setData('text/plain', pageToMarkdown({ title: '', blocks }).trim());
+  e.clipboardData.setData('text/plain', pageToMarkdown({ title: '', blocks }, { comments: true }).trim());
   e.clipboardData.setData('text/html', blocksToHTML(blocks));
   if (cut) blockAction('del', ids);
   else toast(plural(blocks.length, 'bloque copiado', 'bloques copiados'));
@@ -1224,16 +1297,15 @@ document.addEventListener('selectionchange', () => {
   const bar = $('#selBar');
   if (!bar) return;
   bar.hidden = !S.pageSel;
-  if (!S.pageSel) { closeColorMenu(); closeFmtMore(); return; }
+  if (!S.pageSel) { closeFmtPanel(); return; }
   bar.classList.toggle('editing', !!document.activeElement?._live);
   // Los botones de formato, solo en texto (no en un código o una tabla escrita como texto)
   const b = curPage()?.blocks.find(x => x.id === S.pageSel.blockId);
   const canFmt = S.pageSel.end != null && b && !['code', 'table'].includes(b.type);
   bar.querySelector('.fmt-btns').hidden = !canFmt;
-  bar.querySelector('.selbar-sep').hidden = !canFmt;
   if (canFmt) {
     const on = marksAt(b.id === document.activeElement?.dataset?.blockInput ? document.activeElement.value : b.text, S.pageSel.at, S.pageSel.end);
-    document.querySelectorAll('#selBar [data-nfmt], #fmtMore [data-nfmt]').forEach(x => x.setAttribute('aria-pressed', String(!!on[x.dataset.nfmt])));
+    document.querySelectorAll('#selBar .fmt[data-nfmt], #fmtPanel .fp-b').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.nfmt !== 'color' && !!on[x.dataset.nfmt])));
   }
   placeSelBar();
 });
@@ -1249,8 +1321,7 @@ function placeSelBar() {
   const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
   const top = r.top - h - 10 > 56 ? r.top - h - 10 : r.bottom + 10;
   bar.style.left = `${left}px`; bar.style.top = `${top}px`;
-  const menu = $('#fmtColors');
-  if (menu && !menu.hidden) placeColorMenu();
+  placeFmtPanel();
 }
 addEventListener('scroll', () => { if (S.view === 'page') placeSelBar(); }, { passive: true });
 // En el móvil, justo encima del teclado. Si el navegador no dice dónde está el teclado, se queda abajo fija
@@ -1267,29 +1338,11 @@ try {
   window.visualViewport?.addEventListener('resize', onVV);
   window.visualViewport?.addEventListener('scroll', onVV);
 } catch { /* sin visualViewport: la barra se queda abajo */ }
-export function toggleFmtMore() {
-  const m = $('#fmtMore');
-  if (!m) return;
-  m.hidden = !m.hidden;
-  $('#selBar [data-act="fmt-more"]')?.setAttribute('aria-expanded', String(!m.hidden));
-}
-function closeFmtMore() { const m = $('#fmtMore'); if (m && !m.hidden) { m.hidden = true; $('#selBar [data-act="fmt-more"]')?.setAttribute('aria-expanded', 'false'); } }
-export function toggleColorMenu() {
-  const m = $('#fmtColors');
-  if (!m) return;
-  closeFmtMore();
-  m.hidden = !m.hidden;
-  $('#selBar [data-act="fmt-colors"]')?.setAttribute('aria-expanded', String(!m.hidden));
-  if (!m.hidden) placeColorMenu();
-}
-function closeColorMenu() { const m = $('#fmtColors'); if (m && !m.hidden) { m.hidden = true; $('#selBar [data-act="fmt-colors"]')?.setAttribute('aria-expanded', 'false'); } }
-function placeColorMenu() {
-  const m = $('#fmtColors'), btn = $('#selBar [data-act="fmt-colors"]');
-  if (!m || !btn) return;
-  const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
-  m.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
-  m.style.top = `${r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)}px`;
-}
+// (los nombres de antes: el «…» y la «A» abren el panel de formato)
+export const toggleFmtMore = () => toggleFmtPanel();
+export const toggleColorMenu = () => toggleFmtPanel();
+const closeFmtMore = closeFmtPanel, closeColorMenu = closeFmtPanel;
+const placeColorMenu = () => placeFmtPanel();
 // Negrita, cursiva, color… a lo seleccionado. Se escribe en Markdown: si el bloque se está editando, se ven las marcas
 export function formatSelection(kind, color = '') {
   const sel = S.pageSel || readPageSelection(), p = curPage();
@@ -1297,15 +1350,20 @@ export function formatSelection(kind, color = '') {
   const id = ed?.dataset.blockInput || sel?.blockId;
   const b = p?.blocks.find(x => x.id === id);
   if (!b || ['code', 'table'].includes(b.type)) return;
-  if (kind === 'color' || kind === 'bg') closeColorMenu();
-  closeFmtMore();
+  if (kind === 'color') rememberColor(color);
+  closeFmtPanel();
+  const mark = (src, x, y) => { const sp = specialFormat(kind, src, x, y); return sp === undefined ? toggleMark(src, x, y, kind, color) : sp; };
   if (ed) {
-    const r = toggleMark(ed.value, ed.selectionStart, ed.selectionEnd, kind, color);
+    const r = mark(ed.value, ed.selectionStart, ed.selectionEnd);
+    if (!r) return;
     liveSet(ed, r.text, r.a, r.b);
+    if (kind === 'wiki') wikiCheck(ed);
+    addFootnote();
     return;
   }
   if (!sel || sel.end == null) return;
-  const r = toggleMark(b.text, sel.at, sel.end, kind, color);
+  const r = mark(b.text, sel.at, sel.end);
+  if (!r) return;
   b.text = r.text;
   savePageSoon(p);
   // Se abre el bloque con lo formateado seleccionado: así se ven las marcas que se han puesto
@@ -1358,7 +1416,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'findR') S.find.r = e.target.value;
 });
 // Que pulsar la barra no quite la selección ni cierre el bloque que se está editando
-const KEEP_SEL = '#selBar, .tbl-tools, #fmtColors, #fmtMore, .pg-hist, .nb-fold';
+const KEEP_SEL = '#selBar, #fmtPanel, .tbl-tools, .pg-hist, .nb-fold';
 document.addEventListener('pointerdown', e => {
   if (e.target.closest?.(KEEP_SEL)) e.preventDefault();
   else { closeColorMenu(); closeFmtMore(); }
@@ -1789,6 +1847,71 @@ let importInto = false;
 export const setImportInto = v => { importInto = v; };
 $('#noteFile').addEventListener('change', e => { const f = e.target.files; if (f?.length) importNoteFiles(f, importInto); e.target.value = ''; });
 // Crear una tarjeta (o un hueco) con lo seleccionado en los apuntes, ya vinculada a su bloque
+// «Hueco»: la pregunta de huecos se crea al momento (sin hoja), con «Deshacer» y «Ver»
+export async function clozeNow() {
+  const sel = S.pageSel, p = curPage();
+  if (!sel || !p) return;
+  const deckId = p.deck_id && S.decks.has(p.deck_id) ? p.deck_id : [...S.decks.values()].find(d => !d.archived)?.id;
+  if (!deckId) return cardFromSelection('cloze');   // sin listas: la hoja deja crear una
+  const open = document.querySelector('[data-block-input]');
+  if (open) commitBlockEl(open);
+  const b = p.blocks.find(x => x.id === sel.blockId), text = sel.text.trim();
+  if (!b || !text) return;
+  const sentence = sentences(b.text).find(x => x.includes(text));
+  const x = sentence && sentence !== b.text.trim() ? clozeFrom(sentence, text) : clozeFrom(b.text, text, sel.at);
+  if (!x) return cardFromSelection('cloze');
+  getSelection()?.removeAllRanges();
+  S.pageSel = null;
+  let made;
+  try { made = await saveNote({ type: getType('cloze'), fields: { x }, deckId, source: { page_id: p.id, block_id: b.id } }); } catch (err) { return fail(err); }
+  saveSnapSoon();
+  if (curPage() === p) redrawBlocks();
+  toastAction('Hueco creado', 'Deshacer', async () => {
+    for (const c of made) { S.cards.delete(c.id); S.progress.delete(c.id); await api.deleteCard(c.id).catch(() => {}); }
+    saveSnapSoon();
+    if (curPage() === p) redrawBlocks();
+  }, { second: { label: 'Ver', fn: () => made[0] && blockCardsSheet(b.id) } });
+}
+// «Estudiar · N» de arriba, al día (al crear o borrar preguntas sin volver a pintar el apunte)
+function refreshStudy() {
+  const p = curPage(), top = $('#pgTop');
+  if (!p || !top || S.session) return;
+  const scope = `page:${p.id}`, total = [...pageCards(p.id).values()].reduce((s, l) => s + l.length, 0);
+  const pend = total ? pendingIn(scope) : 0;
+  let btn = top.querySelector('.pg-study');
+  if (!pend) { btn?.remove(); return; }
+  if (!btn) { top.insertAdjacentHTML('beforeend', `<button type="button" class="primary small-btn pg-study" data-start="${scope}"></button>`); btn = top.querySelector('.pg-study'); }
+  btn.textContent = `Estudiar · ${pend}`;
+  btn.setAttribute('aria-label', `Estudiar este apunte: ${plural(pend, 'pregunta', 'preguntas')}${pend < total ? ' hoy' : ''}`);
+}
+// Lo que es hueco en alguna pregunta del bloque, marcado en el texto (lavanda con una línea azul debajo)
+function paintGaps() {
+  if (!window.CSS?.highlights || !window.Highlight) return;
+  const p = curPage();
+  if (!p || rvOn(p)) { CSS.highlights.delete('gap'); return; }
+  const cards = pageCards(p.id), ranges = [];
+  for (const nb of document.querySelectorAll('#pgBlocks .nb')) {
+    const list = cards.get(nb.dataset.block) || [];
+    const gaps = list.filter(c => ['cloze', 'clozechoice'].includes(c.type_id)).flatMap(c => [...String(c.fields?.x || '').matchAll(/\{\{(.+?)(?:::.+?)?\}\}/g)].map(m => toPlain(m[1]).trim())).filter(Boolean);
+    if (!gaps.length) continue;
+    const root = nb.querySelector('.nb-text.md');
+    if (!root || root.matches('[data-block-input]')) continue;
+    const nodes = [];
+    let text = '';
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const n = w.currentNode; if (n.parentElement.closest('.mk, rt')) continue; nodes.push({ n, at: text.length }); text += n.data; }
+    const at = x => { let j = nodes.length - 1; while (j > 0 && nodes[j].at > x) j--; return [nodes[j].n, x - nodes[j].at]; };
+    const end = x => { let j = nodes.length - 1; while (j > 0 && nodes[j].at >= x) j--; return [nodes[j].n, x - nodes[j].at]; };
+    for (const g of new Set(gaps)) {
+      const k = text.indexOf(g);
+      if (k < 0 || !nodes.length) continue;
+      const r = document.createRange();
+      r.setStart(...at(k)); r.setEnd(...end(k + g.length));
+      ranges.push(r);
+    }
+  }
+  CSS.highlights.set('gap', new Highlight(...ranges));
+}
 export function cardFromSelection(kind) {
   const sel = S.pageSel, p = curPage();
   if (!sel || !p) return;

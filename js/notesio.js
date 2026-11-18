@@ -143,11 +143,15 @@ export function pageToDocx(page, images = new Map()) {
   // El texto con formato → «runs» de Word
   const runs = (text, base = '') => toRuns(text).map(r => {
     if (r.raw && /^!\[/.test(r.text)) { const m = /img:([\w-]+)/.exec(r.text); return m ? imageXML(m[1], 400) : ''; }
+    if (r.raw && /^%%/.test(r.text)) return '';   // los comentarios no se exportan
+    if (r.raw && /^\[\^/.test(r.text)) return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>${escHTML(r.text.slice(2, -1))}</w:t></w:r>`;
+    if (r.raw && /^\$[\s\S]+\$$/.test(r.text)) r = { ...r, raw: false, text: r.text.slice(1, -1), st: { ...r.st, i: true } };
     let t = r.raw ? r.text.replace(/^\[\[([^|\]]+)(?:\|([^\]]+))?\]\]$/, (m, a, b) => b || a).replace(/^([^[]+)\[([^\]]+)\]$/, '$1 ($2)') : r.text;
     const st = r.st, pr = [base];
     if (st.b) pr.push('<w:b/>');
     if (st.i) pr.push('<w:i/>');
     if (st.u || st.href) pr.push('<w:u w:val="single"/>');
+    if (st.sup || st.sub) pr.push(`<w:vertAlign w:val="${st.sup ? 'superscript' : 'subscript'}"/>`);
     if (st.s) pr.push('<w:strike/>');
     if (st.code) pr.push('<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:color w:val="C7254E"/>');
     else if (st.href) pr.push('<w:color w:val="2E75B6"/>');

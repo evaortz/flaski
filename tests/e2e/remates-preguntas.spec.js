@@ -73,14 +73,12 @@ test('crear desde una selección: la pregunta es la frase con el hueco', async (
   await expect(page.locator('#fld-a')).toHaveValue('Robespierre');
 });
 
-test('móvil: en la barra de lo seleccionado cabe «Hecho»', async ({ page, seed }, info) => {
+test('móvil: en la barra de lo seleccionado cabe todo (B, I, A, «…» y «Hueco | ＋ Pregunta»)', async ({ page, seed }, info) => {
   test.skip(info.project.name !== 'movil', 'solo en el móvil');
   await seed({ pages: [{ md: NOTES }] });
   await openApp(page);
   await openPage(page, TITLE);
   await select(page, 'Robespierre');
-  // «Hecho» sale mientras escribes con el teclado abierto: aquí se fuerza para medir que cabe todo
-  await page.locator('#selBar .sb-done').evaluate(b => { b.style.display = 'inline-flex'; });
   expect(await fits(page, '#selBar')).toEqual({ inside: true, overlap: false, scroll: false });
 });
 
