@@ -715,6 +715,7 @@ document.addEventListener('click', async e => {
     case 'sug-edit': return sugEdit();
     case 'bq-more': closeSheet(); return blockCardMore(ds.block);
     case 'cv-all': return openAllBlocks();
+    case 'sb-type': return toggleConvert('bar');
     case 'kb-tip-ok': return tipDone();
     case 'map-resist': return practiceResist(ds.scope);
     case 'map-practice': return practiceCell(b.closest('[data-map-scope]').dataset.mapScope, ds.key);

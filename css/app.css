@@ -4338,3 +4338,41 @@ body.pg-selecting #pgBlocks .nb-grip{visibility:hidden}
 .rv-mini-n{flex:none;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .rv-mini .rv-open{flex:none;width:auto;min-height:40px;margin:0}
 @media (max-width:899px){.rv-foot:has(.rv-mini){padding:6px 10px;border-radius:18px}}
+
+/* ===== Editor de apuntes · en el ordenador: la cabecera en una fila y la barra flotante con el tipo del bloque ===== */
+#selBar .sb-type{display:none;align-items:center;gap:6px;height:36px;max-width:132px;padding:0 10px;border:0;border-radius:18px;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+#selBar .sb-type span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#selBar.float .sb-type{display:inline-flex}
+#selBar.float .sb-type + .sb-fmt{border-left:1px solid rgba(255,255,255,.3);padding-left:4px;margin-left:2px}
+.cv-panel.is-drop{right:auto;bottom:auto;width:400px;height:auto;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(22,24,58,.18)}
+.cv-panel.is-drop .cv-foot{margin-top:4px}
+@media (min-width:900px){
+  .pg-top .pg-mode{margin:0 6px 0 auto}
+  .pg-top .pg-mode .seg-b{min-width:0;padding:0 14px}
+  .pg-moderow:not(:has(.pg-tocbtn:not([hidden]))){display:none}
+}
+
+/* ===== Editor de apuntes · modo oscuro: los azules sobre el fondo oscuro, los colores de grupo y los del texto ===== */
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --g-write-bg:#262B55;--g-write:#A9B3FF;--g-list-bg:#1F3A30;--g-list:#6FCF97;--g-mark-bg:#3D3420;--g-mark:#E3C24E;
+  --g-insert-bg:#33295A;--g-insert:#B79AF0;--g-study-bg:#45243A;--g-study:#EE8DBD;--g-more-bg:#262B55;--g-more:#A7ADE6;
+  --c-red:#F07A76;--c-purple:#B79AF0;--c-blue:#7FB2F0;--c-brown:#D29B78;--c-green:#6FCF97;--c-orange:#F2A15E;--c-yellow:#E3C24E;--c-pink:#EE8DBD;--c-gray:#A3A8C0;
+}}
+:root[data-theme="dark"]{
+  --g-write-bg:#262B55;--g-write:#A9B3FF;--g-list-bg:#1F3A30;--g-list:#6FCF97;--g-mark-bg:#3D3420;--g-mark:#E3C24E;
+  --g-insert-bg:#33295A;--g-insert:#B79AF0;--g-study-bg:#45243A;--g-study:#EE8DBD;--g-more-bg:#262B55;--g-more:#A7ADE6;
+  --c-red:#F07A76;--c-purple:#B79AF0;--c-blue:#7FB2F0;--c-brown:#D29B78;--c-green:#6FCF97;--c-orange:#F2A15E;--c-yellow:#E3C24E;--c-pink:#EE8DBD;--c-gray:#A3A8C0;
+}
+/* Lo que es azul sobre blanco pasa a un azul claro que se lea; la barra azul y el botón principal se quedan igual */
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) :is(.pg-back,.pg-more,.pg-where,.pg-tocbtn,.nb-cards,.pm-row > .lu,.pg-pencil,.htag,.fn,.pg-chip .lu,.pg-dicon,.toc-row .nb-cards,.kq-i,.find-x){color:var(--accent-ink)}}
+:root[data-theme="dark"] :is(.pg-back,.pg-more,.pg-where,.pg-tocbtn,.nb-cards,.pm-row > .lu,.pg-pencil,.htag,.fn,.pg-chip .lu,.pg-dicon,.toc-row .nb-cards,.kq-i,.find-x){color:var(--accent-ink)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) :is(.kb-q,#selBar .sb-pill,#blkBar .bs-conv){background:#262B55}
+  :root:not([data-theme="light"]) :is(.kb-q,#selBar .sb-pill button,#blkBar .bs-conv){color:#A9B3FF}
+  :root:not([data-theme="light"]) .kb-type.is-open{background:#262B55;color:#A9B3FF}
+  :root:not([data-theme="light"]) .rv-gap:not(.g1):not(.g2):not(.g3):not(.g4):empty{background:#262B55}
+  :root:not([data-theme="light"]) .pg-chip{border-color:var(--line-strong)}}
+:root[data-theme="dark"] :is(.kb-q,#selBar .sb-pill,#blkBar .bs-conv){background:#262B55}
+:root[data-theme="dark"] :is(.kb-q,#selBar .sb-pill button,#blkBar .bs-conv){color:#A9B3FF}
+:root[data-theme="dark"] .kb-type.is-open{background:#262B55;color:#A9B3FF}
+:root[data-theme="dark"] .rv-gap:not(.g1):not(.g2):not(.g3):not(.g4):empty{background:#262B55}
+:root[data-theme="dark"] .pg-chip{border-color:var(--line-strong)}

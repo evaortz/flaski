@@ -24,7 +24,7 @@ import { go } from '../app.js';
 
 import { TBL_EMPTY, placeTblHandles, tblAlign, editTable, commitTable, tablePaste, tableAction } from './apuntes-tablas.js';
 import { endSugReview } from './apuntes-revisar.js';
-import { drawKbBar, typingBlock, quickStart, quickMove, quickEnd, quickCancel, convertHTML, allBlocksHTML } from './apuntes-barra.js';
+import { drawKbBar, typingBlock, quickStart, quickMove, quickEnd, quickCancel, convertHTML, allBlocksHTML, kindOf } from './apuntes-barra.js';
 import { suggestFor, openSuggestions, scheduleSugMarks } from './sugerencias.js';
 import { sentences, plainText } from '../suggest.js';
 import { canRead } from './ja-leer.js';
@@ -221,7 +221,17 @@ export function renderPage() {
   drawReview();
   pageWhere();
   if (empty) { const t = $('#pgBlocks .nb-text'); if (t) t.dataset.ph = 'Escribe aquí'; }
+  placeModeSeg();
 }
+// En el ordenador, la cabecera en una fila: ruta, Leer · Escribir · Repasar, deshacer, «Guardado», «…» y «Estudiar»
+const WIDE = matchMedia('(min-width: 900px)');
+function placeModeSeg() {
+  const seg = $('.pg-mode'), top = $('#pgTop'), row = $('.pg-moderow');
+  if (!seg || !top || !row) return;
+  if (WIDE.matches && seg.parentElement !== top) top.querySelector('.spacer').after(seg);
+  else if (!WIDE.matches && seg.parentElement !== row) row.prepend(seg);
+}
+WIDE.addEventListener?.('change', () => { if (S.view === 'page') placeModeSeg(); });
 // Un apunte recién creado: un solo párrafo vacío
 const isEmptyPage = p => p.blocks.length === 1 && p.blocks[0].type === 'p' && !p.blocks[0].text.trim();
 // Los atajos para empezar un apunte vacío
@@ -253,6 +263,7 @@ const GL = { b: '<b>B</b>', i: '<i>I</i>', u: '<u>U</u>', s: '<s>S</s>', sup: 'x
 function selBarHTML() {
   const c = lastColor();
   return `<div id="selBar" class="selbar" role="toolbar" aria-label="Con el texto seleccionado" hidden>
+      <button type="button" class="sb-type" data-act="sb-type" aria-haspopup="true" aria-label="Tipo de bloque"></button>
       <span class="sb-fmt fmt-btns" role="group" aria-label="Formato">
         <button type="button" class="fmt" data-nfmt="b" title="Negrita · **texto** (Ctrl+B)" aria-label="Negrita"><b>B</b></button>
         <button type="button" class="fmt" data-nfmt="i" title="Cursiva · *texto* (Ctrl+I)" aria-label="Cursiva"><i>I</i></button>
@@ -1402,6 +1413,8 @@ document.addEventListener('selectionchange', () => {
   bar.hidden = !S.pageSel;
   if (!S.pageSel) { closeFmtPanel(); return; }
   bar.classList.toggle('editing', !!document.activeElement?._live);
+  const tb = bar.querySelector('.sb-type'), kb = kindOf(curPage()?.blocks.find(x => x.id === S.pageSel.blockId)?.type || 'p');
+  if (tb) { tb.innerHTML = `${icon(kb.icon, { size: 16 })}<span>${esc(kb.name)}</span>${icon('chevron-down', { size: 14 })}`; tb.setAttribute('aria-label', `Tipo de bloque: ${kb.name}`); }
   // Los botones de formato, solo en texto (no en un código o una tabla escrita como texto)
   const b = curPage()?.blocks.find(x => x.id === S.pageSel.blockId);
   const canFmt = S.pageSel.end != null && b && !['code', 'table'].includes(b.type);
@@ -1520,10 +1533,10 @@ document.addEventListener('input', e => {
   if (e.target.id === 'findR') S.find.r = e.target.value;
 });
 // Que pulsar la barra no quite la selección ni cierre el bloque que se está editando
-const KEEP_SEL = '#selBar, #fmtPanel, .tbl-tools, .pg-hist, .nb-fold';
+const KEEP_SEL = '#selBar, #fmtPanel, #cvPanel, .tbl-tools, .pg-hist, .nb-fold';
 document.addEventListener('pointerdown', e => {
   if (e.target.closest?.(KEEP_SEL)) e.preventDefault();
-  else { closeColorMenu(); closeFmtMore(); }
+  else { closeColorMenu(); closeFmtMore(); if (S.convert && $('#cvPanel.is-drop')) closeConvert(false); }
 });
 // (algunos navegadores mueven el foco en el mousedown aunque se cancele el pointerdown)
 document.addEventListener('mousedown', e => { if (e.target.closest?.(KEEP_SEL)) e.preventDefault(); });
@@ -2115,17 +2128,23 @@ export function changeType(b, type, caret = null) {
 }
 /* ---------- «Convertir en»: en el sitio del teclado ---------- */
 // El teclado se esconde (inputmode «none») pero el cursor sigue en el bloque; al elegir, el bloque cambia y vuelve
-export function toggleConvert() {
+export function toggleConvert(from = null) {
   if (S.convert) return closeConvert();
-  const b = typingBlock(), el = document.activeElement;
+  const el = document.activeElement;
+  const b = typingBlock() || (S.pageSel && curPage()?.blocks.find(x => x.id === S.pageSel.blockId));
   if (!b) return;
-  S.convert = { blockId: b.id, caret: caretIn(el) };
-  el.setAttribute('inputmode', 'none');
+  S.convert = { blockId: b.id, caret: caretIn(el) || (S.pageSel?.end != null ? { a: S.pageSel.at, b: S.pageSel.end } : null) };
+  if (el?.matches?.('[data-block-input]')) el.setAttribute('inputmode', 'none');
   let pn = $('#cvPanel');
   if (!pn) { pn = document.createElement('div'); pn.id = 'cvPanel'; pn.className = 'cv-panel'; pn.setAttribute('role', 'dialog'); pn.setAttribute('aria-label', 'Convertir el bloque'); document.body.appendChild(pn); }
   pn.innerHTML = convertHTML(b.type);
   pn.hidden = false;
-  document.body.classList.add('pg-converting');
+  // Desde la barra flotante del ordenador: un desplegable debajo de ella
+  const fl = from && $('#selBar.float');
+  pn.classList.toggle('is-drop', !!fl);
+  if (fl) { const r = fl.getBoundingClientRect(); pn.style.left = `${Math.max(8, Math.min(innerWidth - 408, r.left))}px`; pn.style.top = `${r.bottom + 6}px`; }
+  else { pn.style.left = pn.style.top = ''; }
+  document.body.classList.toggle('pg-converting', !fl);
   drawKbBar();
 }
 export function closeConvert(back = true) {
