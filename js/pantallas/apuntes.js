@@ -20,7 +20,8 @@ import { seg } from './perfil.js';
 import { openSheet, closeSheet, folderSelect, deckOptions, cardForm, autoGrow, pickImage, saveImage, imageIntoField, imageFile, occSetImage } from './editor.js';
 import { go } from '../app.js';
 
-import { TBL_EMPTY, placeTblHandles, tblAlign, editTable, commitTable, tablePaste } from './apuntes-tablas.js';
+import { TBL_EMPTY, placeTblHandles, tblAlign, editTable, commitTable, tablePaste, tableAction } from './apuntes-tablas.js';
+import { drawKbBar, typingBlock, quickStart, quickMove, quickEnd, quickCancel, convertHTML, allBlocksHTML } from './apuntes-barra.js';
 import { suggestFor, openSuggestions, scheduleSugMarks } from './sugerencias.js';
 import { sentences, plainText } from '../suggest.js';
 import { canRead } from './ja-leer.js';
@@ -215,7 +216,7 @@ export function renderPage() {
     <section id="pgLinks" class="pg-links" aria-label="Apuntes que enlazan a este"></section>
     <nav id="pgToc" class="pg-toc" aria-label="Índice del apunte" hidden></nav>
     <div id="blkBar" class="selbar blk-bar" role="toolbar" aria-label="Bloques seleccionados" hidden></div>
-    <div id="kbBar" class="kb-bar" role="toolbar" aria-label="Al escribir"><button type="button" class="kb-q" data-act="qs-insert">→ <span>pregunta</span></button><button type="button" class="kb-done" data-act="sel-done">Hecho</button></div>
+    <div id="kbBar" class="kb-bar" role="toolbar" aria-label="Al escribir"></div>
     <div id="selBar" class="selbar" role="toolbar" aria-label="Con el texto seleccionado" hidden>
       <div class="fmt-btns" role="group" aria-label="Formato">
         <button type="button" class="fmt" data-nfmt="b" title="Negrita · **texto** (Ctrl+B)" aria-label="Negrita"><b>B</b></button>
@@ -303,7 +304,7 @@ export function pageWhere() {
   if (!past) return;
   // (abajo del todo, el último apartado que se ve: el del final no siempre llega a subir hasta la barra)
   const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-  const p = curPage(), limit = atEnd ? innerHeight * 0.75 : top.getBoundingClientRect().bottom + 8;
+  const p = curPage(), limit = atEnd ? innerHeight * 0.75 : top.getBoundingClientRect().bottom + 60;   // (el índice deja el apartado a 90 px de arriba)
   let cur = null;
   for (const h of pageHeads(p)) {
     const el = document.querySelector(`#pgBlocks [data-block="${h.id}"]`);
@@ -1825,5 +1826,120 @@ const typingIn = el => !!el?.closest?.('#pgBlocks, .pg-head') && (el.isContentEd
 const kbOpen = () => { try { return !!window.visualViewport && visualViewport.height < innerHeight - 120; } catch { return false; } };
 const syncTyping = (el = document.activeElement) => document.body.classList.toggle('pg-typing', typingIn(el) && kbOpen());
 document.addEventListener('focusin', e => syncTyping(e.target));
+// Escribiendo en un bloque: la barra de arriba cambia (deshacer, rehacer, «Guardado» y «…») y la del teclado dice el tipo
+let writingOff = 0;
+document.addEventListener('focusin', e => {
+  if (S.view !== 'page' || !e.target.closest?.('#pgBlocks')) return;
+  clearTimeout(writingOff);
+  document.body.classList.add('pg-writing');
+  drawKbBar();
+});
+document.addEventListener('focusout', () => {
+  clearTimeout(writingOff);
+  writingOff = setTimeout(() => { if (!typingBlock()) { document.body.classList.remove('pg-writing'); if (S.convert) closeConvert(false); } }, 60);
+});
+// Dónde está el cursor en el bloque que se escribe
+const caretIn = el => (el?._live ? selOffsets(el) : el?.matches?.('textarea[data-block-input]') ? { a: el.selectionStart, b: el.selectionEnd } : null);
+// Cambiar el tipo del bloque donde se escribe, con su texto y el cursor donde estaba
+export function changeType(b, type, caret = null) {
+  const el = document.activeElement, p = curPage();
+  if (!b || !p || b.type === type) return;
+  const o = caret || caretIn(el);
+  if (el?.matches?.('[data-block-input]')) commitBlockEl(el);
+  // Los de «Todos los bloques» que no son un tipo: un enlace, un ejemplo o una tabla de vocabulario
+  if (type === 'x-link') {
+    redrawBlocks(b.id, o ? { a: o.a, b: o.a } : b.text.length);
+    const ed = document.querySelector(`[data-block-input="${b.id}"]`), at = o ? o.a : b.text.length;
+    if (ed?._live) { liveSet(ed, b.text.slice(0, at) + '[[' + b.text.slice(at), at + 2); wikiCheck(ed); }
+    return;
+  }
+  if (type === 'x-example') { const r = changeType(b, 'callout', o); b.icon = '✏️'; savePageSoon(p); redrawBlocks(b.id, o ? { a: o.a, b: o.b } : b.text.length); return r; }
+  if (type === 'x-vocab') {
+    const nb = newBlock();
+    p.blocks.splice(p.blocks.indexOf(b) + (b.text.trim() ? 1 : 0), b.text.trim() ? 0 : 1, nb);
+    return retypeBlock(nb, 'table', '| Palabra | Significado |\n| --- | --- |\n|  |  |');
+  }
+  if (CONVERT.includes(b.type) && CONVERT.includes(type)) {
+    histRecord();
+    convertBlocks([b.id], type);
+    histRecord();
+    return redrawBlocks(b.id, o ? { a: o.a, b: o.b } : b.text.length);
+  }
+  // Tabla, imagen o separador: en su sitio si el bloque está vacío; si no, debajo
+  if (!b.text.trim()) return retypeBlock(b, type);
+  const nb = newBlock(), i = p.blocks.indexOf(b);
+  p.blocks.splice(i + 1, 0, nb);
+  retypeBlock(nb, type);
+}
+/* ---------- «Convertir en»: en el sitio del teclado ---------- */
+// El teclado se esconde (inputmode «none») pero el cursor sigue en el bloque; al elegir, el bloque cambia y vuelve
+export function toggleConvert() {
+  if (S.convert) return closeConvert();
+  const b = typingBlock(), el = document.activeElement;
+  if (!b) return;
+  S.convert = { blockId: b.id, caret: caretIn(el) };
+  el.setAttribute('inputmode', 'none');
+  let pn = $('#cvPanel');
+  if (!pn) { pn = document.createElement('div'); pn.id = 'cvPanel'; pn.className = 'cv-panel'; pn.setAttribute('role', 'dialog'); pn.setAttribute('aria-label', 'Convertir el bloque'); document.body.appendChild(pn); }
+  pn.innerHTML = convertHTML(b.type);
+  pn.hidden = false;
+  document.body.classList.add('pg-converting');
+  drawKbBar();
+}
+export function closeConvert(back = true) {
+  const c = S.convert;
+  S.convert = null;
+  const pn = $('#cvPanel');
+  if (pn) pn.hidden = true;
+  document.body.classList.remove('pg-converting');
+  const el = document.querySelector('[data-block-input][inputmode="none"]');
+  if (el) { el.removeAttribute('inputmode'); if (back && c) redrawBlocks(c.blockId, c.caret || undefined); }
+  drawKbBar();
+}
+// «⋯ Todos»: la hoja con buscador (el cursor, ya en el buscador)
+export function openAllBlocks() {
+  const c = S.convert, b = c && curPage()?.blocks.find(x => x.id === c.blockId);
+  if (!b) return;
+  S.convertFor = c;
+  closeConvert(false);
+  openSheet(`<h2>Todos los bloques</h2>
+    <input type="search" id="abSearch" class="ab-search" placeholder="Busca un bloque" aria-label="Buscar un bloque" autocomplete="off" enterkeyhint="go">
+    <div id="abList" class="ab">${allBlocksHTML(b.type)}</div>`);
+  setTimeout(() => $('#abSearch')?.focus(), 30);
+}
+export function filterAllBlocks(q) {
+  const c = S.convertFor, b = c && curPage()?.blocks.find(x => x.id === c.blockId), el = $('#abList');
+  if (el && b) el.innerHTML = allBlocksHTML(b.type, q);
+}
+// Elegir en «Convertir en» o en «Todos los bloques»
+export function pickConvert(type) {
+  const c = S.convert || S.convertFor, b = c && curPage()?.blocks.find(x => x.id === c.blockId);
+  S.convertFor = null;
+  if (S.convert) { S.convert = null; $('#cvPanel').hidden = true; document.body.classList.remove('pg-converting'); document.querySelector('[data-block-input][inputmode="none"]')?.removeAttribute('inputmode'); }
+  if (!$('#sheet').hidden) closeSheet();
+  if (b) changeType(b, type, c.caret);
+}
+// La barra del teclado: sangría, Tab en el código, filas y columnas de una tabla
+export function kbTool(act) {
+  const b = typingBlock(), el = document.activeElement;
+  if (!b || !el) return;
+  if (act === 'kb-row' || act === 'kb-col') return tableAction(b.id, act === 'kb-row' ? 'row-below' : 'col-right');
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: act === 'kb-outdent', bubbles: true, cancelable: true }));
+  setTimeout(drawKbBar, 0);
+}
+// «＋ Pregunta»: con texto seleccionado, la pregunta de eso; si no, la del bloque entero
+export function kbCard() {
+  const b = typingBlock();
+  if (!b) return;
+  if (!S.pageSel?.text?.trim()) S.pageSel = { blockId: b.id, text: toPlain(b.text), at: 0 };
+  cardFromSelection('card');
+}
+// Mantener pulsado el tipo: el cambio rápido (deslizar hasta un tipo y soltar)
+let quickAt = 0;
+export const quickJust = () => Date.now() - quickAt < 500;
+document.addEventListener('pointerdown', e => { if (quickStart(e, changeType)) e.target.closest('.kb-type')?.setPointerCapture?.(e.pointerId); });
+document.addEventListener('pointermove', e => { if (quickMove(e)) e.preventDefault(); });
+document.addEventListener('pointerup', () => { if (quickEnd()) quickAt = Date.now(); });
+document.addEventListener('pointercancel', quickCancel);
 document.addEventListener('focusout', e => syncTyping(e.relatedTarget));
 try { window.visualViewport?.addEventListener('resize', () => syncTyping()); } catch { /* sin visualViewport: la barra no se esconde */ }

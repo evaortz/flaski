@@ -23,7 +23,7 @@ import { getType, typeIn, cardModel, sayOrWarn, exitTarget, testVoices, pickMatc
 import { plural, crumbs, renderDeck, importFile, addAnki, download, exportDeck, deckMenu, closeDeckMenu, fromNoteSheet, linkNoteSheet, linkPage } from './pantallas/mazos.js';
 import { renderLibrary, createMenuHTML, importMenuHTML } from './pantallas/biblioteca.js';
 import { renderExplore, exploreClick, openPublicPreview, openBuiltinPreview, previewImport, pasteSheet, loadAiGuide, copyText, copyAiGuide, addPreview, dropPreviewTags } from './pantallas/explorar.js';
-import { growTitle, fitCrumbs, commitBlockEl, pageMenu, pageDetails, pageWhere, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
+import { changeType, kbTool, kbCard, quickJust, toggleConvert, openAllBlocks, pickConvert, filterAllBlocks, growTitle, fitCrumbs, commitBlockEl, pageMenu, pageDetails, pageWhere, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
 import { placeTblHandles, openTblMenu, closeTblMenu, tableEd, saveGrid, tableAction, tableKey } from './pantallas/apuntes-tablas.js';
 import { notesHelpSheet, showHelpTab } from './pantallas/apuntes-ayuda.js';
 import { aiCardsSheet, aiCopyOpts, previewCardsForPage, previewPastedPage, aiImport } from './pantallas/apuntes-ia.js';
@@ -31,6 +31,7 @@ import { setSugHidden, openSuggestions, refreshSuggestions, drawSuggestions, hid
 import { renderProfile, renderStats, getPref, setPref, savePrefsSoon, seg, sw, numIn, PUSH_ASK, pushAllow, setRemind, renderSettings, prefChanged, backupData, restoreBackup, saveProfileForm, nameSheet, creditsSheet, clearSettingFind } from './pantallas/perfil.js';
 import { qsCheck, qsSkip, qsInsert, rvOn, readOn, setReadMode, startReview, stopReview, rvReveal, rvGrade, rvMake, rvKey, rvLeave, rvOffer, rvMakePending } from './pantallas/apuntes-repaso.js';
 import { focusPageBlock } from './pantallas/apuntes.js';
+import { tipDone } from './pantallas/apuntes-barra.js';
 import { setMapView, cellClick, practiceResist, practiceCell, openFicha, practiceSel, clearMapSel } from './pantallas/mapa.js';
 import { askTrash, trashItem, renderTrash } from './pantallas/papelera.js';
 import { renderBye, renderByeDone } from './pantallas/borrar-cuenta.js';
@@ -166,6 +167,7 @@ document.addEventListener('click', async e => {
   // La barra de abajo (o cualquier salto a otra sección) deja la tanda, también si se había ido a ver un apunte
   if (ds.nav) { S.session = null; return go(ds.nav, ds.nav === 'deck' ? {} : { cardQuery: '' }); }
   if (ds.nfmt) return formatSelection(ds.nfmt, ds.color);
+  if (ds.convert) return pickConvert(ds.convert);
   if (ds.bop) return blockAction(ds.bop);
   if (ds.helpTab) return showHelpTab(ds.helpTab);
   if (ds.export) return exportPage(ds.export);
@@ -687,6 +689,12 @@ document.addEventListener('click', async e => {
     case 'rv-again': return startReview();
     case 'qs-skip': return qsSkip();
     case 'qs-insert': return qsInsert();
+    // La barra azul sobre el teclado
+    case 'kb-type': if (quickJust()) return; tipDone(); return toggleConvert();
+    case 'kb-outdent': case 'kb-indent': case 'kb-row': case 'kb-col': case 'kb-tab': return kbTool(ds.act);
+    case 'kb-card': return kbCard();
+    case 'cv-all': return openAllBlocks();
+    case 'kb-tip-ok': return tipDone();
     case 'map-resist': return practiceResist(ds.scope);
     case 'map-practice': return practiceCell(b.closest('[data-map-scope]').dataset.mapScope, ds.key);
     case 'map-ficha': return openFicha(b.closest('[data-map-scope]').dataset.mapScope, ds.key);
@@ -898,6 +906,7 @@ document.addEventListener('submit', async e => {
 document.addEventListener('input', e => {
   if (e.target.dataset?.p2) return planAction(e.target, 'input');
   if (e.target.id === 'f-newtag') return filterTagPicker();
+  if (e.target.id === 'abSearch') return filterAllBlocks(e.target.value);
   if (e.target.id === 'exText' && S.session?.st?.ex) { S.session.st.ex.text = e.target.value; return; }
   if (e.target.id === 'typeSearch' && S.pick) { S.pick.q = e.target.value; return drawTypePicker(); }
   if (e.target.matches?.('.tc')) { histRecord('type'); autoGrow(e.target); placeTblHandles(e.target.parentElement); return saveGrid(e.target.closest('[data-table-ed]').dataset.tableEd); }
@@ -1043,7 +1052,7 @@ document.addEventListener('drop', e => {
   moveDecks([id], t.dataset.folder || null);
 });
 document.addEventListener('focusin', e => { if (e.target.matches('[data-fld], #typed, #c-hint')) S.lastField = e.target; });
-document.addEventListener('mousedown', e => { if (e.target.closest('[data-char], [data-fmt], #kbBar')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (e.target.closest('[data-char], [data-fmt], #kbBar, #cvPanel, .pg-top .pg-hist')) e.preventDefault(); });
 $('#backupFile').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) restoreBackup(f); e.target.value = ''; });
 $('#pdfFile').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) importPdf(f); e.target.value = ''; });
 $('#importFile').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ''; });

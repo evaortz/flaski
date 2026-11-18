@@ -221,9 +221,13 @@ export function toHTML(src) {
 // Para el editor: el mismo texto, carácter a carácter (las marcas van en <span class="mk">, que se ocultan),
 // así que el texto del HTML es exactamente el Markdown. Las marcas de los nodos que tocan la selección
 // [a, b] se ven («on»). Sin selección (a = -1), todas ocultas: se ve igual que el texto con formato.
+// Las flechas del texto se dibujan con el icono (el carácter sigue ahí: se copia, se busca y se exporta igual)
+const ARROWS = { '→': 'r', '←': 'l', '↑': 'u', '↓': 'd' };
+const arrows = html => html.replace(/[→←↑↓]/g, c => `<span class="ar ar-${ARROWS[c]}">${c}</span>`);
 export function toLiveHTML(src, a = -1, b = a) {
   src = String(src ?? '');
   const raw = (x, y) => escHTML(src.slice(x, y));
+  const text = (x, y) => arrows(raw(x, y));
   const mk = (x, y) => (x < y ? `<span class="mk">${raw(x, y)}</span>` : '');
   const on = n => a >= 0 && n.s <= b && a <= n.e;
   const box = (n, html) => `<span class="fm fm-${n.t}${on(n) ? ' on' : ''}" data-s="${n.s}" data-e="${n.e}">${html}</span>`;
@@ -234,7 +238,7 @@ export function toLiveHTML(src, a = -1, b = a) {
     if (n.t === 'img') return box(n, `${mk(n.s, n.e)}${imgTag(n.id, n.alt).replace('<img ', '<img contenteditable="false" ')}`);
     if (n.t === 'ruby') return box(n, `<ruby>${raw(n.s, n.ce)}${mk(n.ce, n.rs)}<rt>${raw(n.rs, n.re)}</rt>${mk(n.re, n.e)}</ruby>`);
     return box(n, `${mk(n.s, n.cs)}${inner(src, n, kids())}${mk(n.ce, n.e)}`);
-  }, raw);
+  }, text);
   // Un salto de línea al final no se vería sin algo detrás
   return src.endsWith('\n') ? out + '<br>' : out;
 }

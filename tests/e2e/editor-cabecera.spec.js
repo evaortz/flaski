@@ -16,7 +16,9 @@ ${Array.from({ length: 14 }, (_, i) => `- Paso ${i + 1} de la cadena: el crédit
 
 ## Instrumentos
 
-Operaciones de mercado abierto y coeficiente de caja.`;
+Operaciones de mercado abierto y coeficiente de caja.
+
+${Array.from({ length: 14 }, (_, i) => `Instrumento ${i + 1}: cómo lo usa el banco central.`).join('\n\n')}`;
 
 const blockWith = (page, t) => page.locator('#pgBlocks .nb', { hasText: t }).first();
 // Una pregunta «Hueco» con una palabra del bloque

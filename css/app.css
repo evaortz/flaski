@@ -3204,14 +3204,6 @@ body.in-study .card :is(.front,.answer) .fld-sub.fld-kana .fld-v,.pv-card :is(.f
 .nb-qs .nb-text{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:baseline;gap:10px;border-bottom:1px solid var(--line);padding-bottom:6px}
 .nb-qs .qs-a{font-weight:700}
 .qs-arr{color:var(--faint)}
-.kb-bar{display:none}
-@media (pointer:coarse){
-  body.pg-typing .kb-bar{display:flex;position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:55;gap:8px;justify-content:flex-end;align-items:center;padding:8px 12px;background:var(--accent);color:#fff}
-  body.pg-typing:has(#selBar:not([hidden])) .kb-bar{display:none}
-  .kb-bar button{border:0;border-radius:14px;min-height:40px;padding:0 16px;font:inherit;font-weight:600;cursor:pointer}
-  .kb-q{background:#fff;color:var(--accent)}
-  .kb-done{background:transparent;color:#fff}
-}
 .pg-mode{display:inline-flex}
 .pg-mode .seg-b{min-width:84px}
 .rv-intro{display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:15px;margin:4px 0 18px}
@@ -4120,3 +4112,75 @@ body.in-study:has(#net:not([hidden])) .studybar .sb-info .where{visibility:hidde
 .pm-row small{flex:0 1 auto;font-size:13px;color:var(--muted);text-align:right;min-width:0}
 .pm-row.danger,.pm-row.danger > .lu{color:var(--red-ink)}
 .pg-dicon{width:56px;height:56px;border:0;border-radius:14px;background:var(--soft);font-size:30px;line-height:1;display:grid;place-items:center;color:var(--accent);padding:0}
+
+/* ===== Editor de apuntes · escribir: la barra azul sobre el teclado, el bloque activo, «Convertir en» y las flechas ===== */
+:root{--g-write-bg:#EDF0FF;--g-write:#4352C4;--g-list-bg:#E8F6EE;--g-list:#3A8E60;--g-mark-bg:#FFF4E0;--g-mark:#A97E12;
+  --g-insert-bg:#F3EEFF;--g-insert:#7552B3;--g-study-bg:#FFEEF4;--g-study:#B24B76;--g-more-bg:#EEEFF5;--g-more:#5560C2}
+.bk-ic{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px}
+.bk-write{background:var(--g-write-bg);color:var(--g-write)}.bk-list{background:var(--g-list-bg);color:var(--g-list)}
+.bk-mark{background:var(--g-mark-bg);color:var(--g-mark)}.bk-insert{background:var(--g-insert-bg);color:var(--g-insert)}
+.bk-study{background:var(--g-study-bg);color:var(--g-study)}.bk-more{background:var(--g-more-bg);color:var(--g-more)}
+/* Arriba, mientras escribes (móvil): volver | deshacer · rehacer · «Guardado» · «…» */
+@media (max-width:899px){
+  body.pg-writing .pg-top .pg-study{display:none}
+  body.pg-writing .pg-top .pg-hist{display:inline-flex!important}
+  body.pg-writing .pg-top .pg-saved{display:inline}
+}
+/* El bloque donde escribes: fondo lavanda, sin borde (el asa, a su izquierda) */
+.nb:has([data-block-input]),.nb:has([data-table-ed]){isolation:isolate}
+.nb:has([data-block-input])::after,.nb:has([data-table-ed])::after{content:"";position:absolute;inset:-5px -6px;border-radius:12px;background:var(--soft);z-index:-1;pointer-events:none}
+/* La barra sobre el teclado: 52 px, del acento */
+.kb-bar{display:none}
+@media (pointer:coarse){
+  body.pg-typing .kb-bar,body.pg-converting .kb-bar{display:flex;position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:55;height:52px;box-sizing:border-box;gap:6px;align-items:center;padding:0 10px;background:var(--accent);color:#fff}
+  body.pg-converting .kb-bar{bottom:var(--cv-h,250px)}
+  body.pg-typing:has(#selBar:not([hidden])) .kb-bar{display:none}
+}
+.kb-bar button{border:0;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.kb-type{display:inline-flex;align-items:center;gap:6px;max-width:132px;height:36px;padding:0 10px;border-radius:18px;background:rgba(255,255,255,.18);color:#fff;font-weight:600;font-size:14px;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.kb-type .kb-tn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kb-type.is-icon{padding:0 8px;gap:2px}
+.kb-type.is-open{background:#fff;color:var(--accent)}
+.kb-sep{flex:none;width:1px;height:22px;background:rgba(255,255,255,.35);margin:0 2px}
+.kb-ib{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:transparent;color:#fff}
+.kb-ib:disabled{opacity:.4}
+.kb-tb{height:36px;padding:0 10px;border-radius:18px;background:rgba(255,255,255,.18);color:#fff;font-weight:600;font-size:14px;white-space:nowrap}
+.kb-q{height:36px;padding:0 12px;border-radius:18px;background:#EEEFFA;color:var(--accent);font-weight:600;font-size:14px;white-space:nowrap}
+.kb-done{height:40px;padding:0 8px;background:transparent;color:#fff;font-weight:600;font-size:15px}
+.kb-bar .spacer{flex:1}
+/* La pista de la primera vez, encima del botón del tipo */
+.kb-tip{position:absolute;left:8px;bottom:calc(100% + 10px);display:flex;align-items:center;gap:10px;max-width:calc(100vw - 16px);padding:10px 12px;border-radius:14px;background:#1F2440;color:#fff;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.kb-tip::after{content:"";position:absolute;left:28px;top:100%;border:7px solid transparent;border-top-color:#1F2440}
+.kb-tip button{height:32px;padding:0 10px;border-radius:16px;background:rgba(255,255,255,.16);color:#fff;font-weight:600;font-size:13px}
+/* Cambio rápido (manteniendo pulsado el tipo) */
+.kb-quick{position:fixed;z-index:60;min-width:180px;padding:6px;border-radius:16px;background:var(--bg);box-shadow:0 12px 32px rgba(22,24,58,.22);border:1px solid var(--line)}
+.kb-quick[hidden]{display:none}
+.kq-i{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px;border-radius:10px;font-size:15px;color:var(--fg)}
+.kq-i .bk-ic{width:28px;height:28px;border-radius:8px}
+.kq-i.on{background:var(--soft)}
+.kq-i.is-cur{opacity:.45}
+/* «Convertir en», en el sitio del teclado */
+.cv-panel{position:fixed;left:0;right:0;bottom:0;z-index:56;height:var(--cv-h,250px);box-sizing:border-box;padding:12px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.cv-panel[hidden]{display:none}
+.cv-h{margin:0 4px;font-family:var(--font-head);font-size:14px;font-weight:600;color:var(--fg)}
+.cv-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px 4px}
+.cv-tile{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:64px;padding:4px 0;border:0;border-radius:12px;background:transparent;font:inherit;font-size:11px;color:var(--fg)}
+.cv-tile:hover{background:var(--hover)}
+.cv-tile:disabled{opacity:.35;cursor:default;background:transparent}
+.cv-tile span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-foot{margin:auto 4px 0;font-size:12px;color:var(--muted);text-align:center}
+/* «Todos los bloques» */
+.ab-search{margin:4px 0 6px}
+.ab-h{margin:12px 0 4px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.ab-list{display:flex;flex-direction:column}
+.ab-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 4px;border:0;border-radius:10px;background:transparent;font:inherit;font-size:15px;color:var(--fg);text-align:left}
+.ab-row:hover{background:var(--hover)}
+.ab-row:disabled{opacity:.4}
+.ab-none{margin:16px 4px}
+/* Las flechas del texto, con el icono (el carácter sigue debajo: se copia, se busca y se exporta igual) */
+.ar{-webkit-text-fill-color:transparent;background-color:currentColor;-webkit-mask:var(--ar) center/0.95em no-repeat;mask:var(--ar) center/0.95em no-repeat}
+.ar-r{--ar:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='m12 5 7 7-7 7'/%3E%3C/svg%3E")}
+.ar-l{--ar:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5'/%3E%3Cpath d='m12 19-7-7 7-7'/%3E%3C/svg%3E")}
+.ar-u{--ar:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 7-7 7 7'/%3E%3Cpath d='M12 19V5'/%3E%3C/svg%3E")}
+.ar-d{--ar:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14'/%3E%3Cpath d='m19 12-7 7-7-7'/%3E%3C/svg%3E")}

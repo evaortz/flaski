@@ -94,12 +94,11 @@ test('atajo «a >> b»: Enter crea la pregunta unida a su línea; «<>» crea la
   await expect.poll(async () => (await stored(page)).cards.filter(c => c.type_id === 'basic').map(c => c.back)).toEqual(['libros']);
 });
 
-test('móvil: el botón «pregunta» de la barra sobre el teclado escribe « >> »', async ({ page, seed }) => {
+test('escribir « >> » en un bloque propone la pregunta «a → b»', async ({ page, seed }) => {
   await notes(page, seed, '# Ciudad\n\nokul');
   await page.locator('#pgBlocks .nb', { hasText: 'okul' }).locator('.nb-text').click();
   await page.keyboard.press('End');
-  await page.evaluate(() => document.querySelector('[data-act="qs-insert"]').click());
-  await page.keyboard.type('escuela');
+  await page.keyboard.type(' >> escuela');
   await expect(page.locator('[data-block-input]')).toHaveText('okul >> escuela');
   await expect(page.locator('#qsHint')).toContainText('okul → escuela');
 });
