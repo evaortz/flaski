@@ -83,7 +83,12 @@ Lo que se planeó:
 - Pendiente de repensar con la persona usuaria (qué es exactamente y cómo encaja con estudiar por apartados y la chuleta).
   No implementar sin propuesta previa.
 
-### e) Sin conexión y sincronización
+### e) Sin conexión y sincronización — HECHO (flaski-v254, versión 13 de schema.sql)
+- Crear, editar y borrar sin conexión (todo por la cola); juntar cambios campo a campo (gana lo más reciente) y el
+  progreso (gana lo respondido más tarde); apuntes bloque a bloque (copia solo si se toca la misma parte); al abrir,
+  solo lo cambiado (`srv_at` + `deletions`), y una carga entera al día. Ver `js/sync.js` en 02-arquitectura.md.
+- Queda: ver los cambios al momento sin recargar (Supabase Realtime), si algún día hace falta (p. ej. para el MCP).
+Lo de antes:
 - Apuntado el 2026-10-05: cola de escritura offline (el SDK se cargaba de jsDelivr y no estaba en `sw.js`) y conflicto
   del registro diario entre dispositivos (usar el máximo por día).
 - Estado comprobado en el código: el SDK ya va en `js/vendor/supabase.js` y en el `SHELL`; existe `js/outbox.js` con

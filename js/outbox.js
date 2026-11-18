@@ -41,6 +41,9 @@ export function createOutbox({ key, run, storage = globalThis.localStorage, retr
     if (op === 'savePage') {
       const old = q.filter(x => x.op === 'savePage' && x.args[0]?.id === args[0]?.id);
       if (Array.isArray(args[1])) for (const x of old) if (Array.isArray(x.args[1])) args[1] = [...new Set([...x.args[1], ...args[1]])];
+      // (y el contenido de la primera de esas versiones, para juntar bloque a bloque si otro dispositivo lo cambió)
+      const first = old.find(x => x.args[2])?.args[2];
+      if (first) args[2] = first;
       return q.filter(x => !old.includes(x));
     }
     // removeImage(uid, id): borrar la misma imagen dos veces es lo mismo que una
@@ -53,7 +56,10 @@ export function createOutbox({ key, run, storage = globalThis.localStorage, retr
     get items() { return read().map(({ op, args }) => ({ op, args })); },
     // Guarda la operación y la intenta enviar. Nunca falla por la red: en ese caso queda pendiente.
     // Devuelve la respuesta del servidor si se ha podido enviar ya; si queda pendiente, undefined.
-    async push(op, ...args) {
+    push(op, ...args) { return this.send(op, args); },
+    // Igual, pero si el servidor lo rechaza en el acto (no por la red), el error llega a quien lo pidió, como
+    // cuando se escribía sin cola (un nombre demasiado largo, un id repetido…). Sin red no falla: queda pendiente
+    async send(op, args, { strict = false } = {}) {
       const item = { id: newId(), op, args };
       // Deshacer una respuesta que aún no se había enviado: se quitan las dos
       if (op === 'deleteEvent') {
@@ -62,10 +68,15 @@ export function createOutbox({ key, run, storage = globalThis.localStorage, retr
         if (i >= 0) { q.splice(i, 1); write(q); return; }
       }
       write([...compact(read(), item), item]);
+      // Si no se ha podido guardar (el almacén del navegador lleno, por ejemplo), se envía sin cola, como antes:
+      // sin red, el error llega a quien lo pidió en vez de perderse sin decir nada
+      if (!read().some(x => x.id === item.id)) return run(op, args);
       waiting.add(item.id);
       try {
         await this.flush();
-        return results.get(item.id);
+        const r = results.get(item.id);
+        if (r?.error) { if (strict) throw r.error; return undefined; }
+        return r?.value;
       } finally { waiting.delete(item.id); results.delete(item.id); }
     },
     // Envía todo lo pendiente, en orden. Para en el primer fallo de red.
@@ -83,9 +94,10 @@ export function createOutbox({ key, run, storage = globalThis.localStorage, retr
             const item = q[0];
             try {
               const res = await run(item.op, item.args);
-              if (waiting.has(item.id)) results.set(item.id, res);
+              if (waiting.has(item.id)) results.set(item.id, { value: res });
             } catch (e) {
               if (retryable(e)) return false;
+              if (waiting.has(item.id)) results.set(item.id, { error: e });
               console.warn('Flaski: el servidor rechazó un cambio pendiente y se descarta', item, e);
             }
             // Se quita por id: mientras se enviaba pudo entrar otra operación que la dejara sin efecto

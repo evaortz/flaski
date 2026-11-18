@@ -142,3 +142,34 @@ test('ajustes pendientes: el último, con las rutas cambiadas de todos; si algun
   await box.push('saveSettings', 'u', 15, { a: 1, b: 4 }, [['b']]);
   assert.equal(box.items.length, 1); assert.equal(box.items[0].args[3] ?? null, null);
 });
+
+test('send con strict: un rechazo del servidor llega a quien lo pidió; sin red, no (queda pendiente)', async () => {
+  const srv = fakeServer();
+  srv.fail = op => op === 'ins';
+  const box = createOutbox({ key: 'k', run: srv.run, storage: memory() });
+  await assert.rejects(box.send('ins', ['decks', [{ id: 'd1' }]], { strict: true }), /check constraint/);
+  assert.equal(box.size, 0, 'lo rechazado no se queda en la cola');
+  assert.equal(await box.send('ins', ['decks', [{ id: 'd2' }]]), undefined, 'sin strict, se descarta sin error');
+  srv.fail = null; srv.online = false;
+  assert.equal(await box.send('ins', ['decks', [{ id: 'd3' }]], { strict: true }), undefined);
+  assert.equal(box.size, 1);
+});
+
+test('si el almacén está lleno, se envía sin cola (y sin red, el error llega a quien lo pidió)', async () => {
+  const srv = fakeServer();
+  const full = { getItem: () => null, setItem: () => { throw new DOMException('lleno', 'QuotaExceededError'); }, removeItem: () => {} };
+  const box = createOutbox({ key: 'k', run: srv.run, storage: full });
+  await box.push('del', 'cards', 'c1');
+  assert.deepEqual(srv.got, [['del', 'cards', 'c1']]);
+  srv.online = false;
+  await assert.rejects(box.push('del', 'cards', 'c2'), /Failed to fetch/);
+});
+
+test('savePage: al juntar envíos del mismo apunte, se quedan todas las versiones y el contenido de la primera', async () => {
+  const srv = fakeServer();
+  srv.online = false;
+  const box = createOutbox({ key: 'k', run: srv.run, storage: memory() });
+  await box.push('savePage', { id: 'p1', blocks: [1] }, ['v0'], { blocks: ['base'] });
+  await box.push('savePage', { id: 'p1', blocks: [2] }, ['v1'], { blocks: [1] });
+  assert.deepEqual(box.items, [{ op: 'savePage', args: [{ id: 'p1', blocks: [2] }, ['v0', 'v1'], { blocks: ['base'] }] }]);
+});

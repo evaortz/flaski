@@ -53,7 +53,8 @@ licenses/, LICENSE    Licencias
 | `suggest.js` | Sugerir tarjetas a partir de un apunte, sin IA |
 | `media.js` | Imágenes: IndexedDB + Supabase Storage (bucket privado `media`), compresión, subidas pendientes, `hydrate` |
 | `outbox.js` | Cola de escrituras pendientes (reintenta 401/408/429/5xx y sin red; descarta rechazos de datos) |
-| `snapshot.js` | Copia de los datos en IndexedDB para abrir sin conexión (modo nube) |
+| `snapshot.js` | Copia de los datos en IndexedDB para abrir sin conexión (modo nube), con la papelera y la marca `cursor` de la nube |
+| `sync.js` | Sincronizar (puro, con pruebas en `unit/sync.test.js`): `fillRow` (fila creada sin conexión), `mergeFields` (un cambio con lo de la nube: campo a campo, gana lo más reciente), `mergePage` (apunte bloque a bloque), `applyRowOps` (lo pendiente encima de lo cargado), `applyDelta`/`latestStamp` (solo lo cambiado). En `backend-supabase.js`, crear/cambiar/borrar filas va por la cola (`ins`/`upd`/`del`, con `strict`: con red, un rechazo del servidor llega a quien lo pidió) y `loadChanges` pide lo cambiado desde `srv_at`. Requiere la versión 13 de `schema.sql` (sin ella, todo como antes). Pruebas de dos dispositivos: `e2e/sincronizar-dispositivos.spec.js` con `mockCloud(page, { db: true, srv, dev })` (`e2e/nube-db.js`) |
 | `friends.js` | Códigos, enlaces de invitación, semana y clasificación |
 | `feel.js` | Vibración, sonidos (Web Audio) y deslizar para valorar |
 | `tts.js` | Voz del navegador (Web Speech API) |

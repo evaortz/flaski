@@ -9,7 +9,8 @@ import { makeLive, liveSet, selOffsets, textOffset } from '../liveedit.js';
 import { htmlToBlocks } from '../paste.js';
 import { writeZip, safeName, pageImageIds, markdownWithImages, pageToHTML, pageToDocx, docxToHTML, csvToBlocks, markdownToPage, plainTextToPage, boldLabels, titleFromFile, markdownImageRefs } from '../notesio.js';
 import { readZip } from '../zip.js';
-import { BLOCK_MENU, NO_TEXT, olNumbers, newBlock, blockId, hiddenIds, unitOf, moveBlocks, canIndent, INDENTABLE, MAX_INDENT, findAll, backlinks, renameLinks, sameTitle, imageBlock, textToBlocks, splitBlock, mergeBlocks, clozeFrom, pageTitle, parseTable, isTableText, tableToMarkdown, cardsStatus, sectionIds, STATUS, pageToMarkdown } from '../pages.js';
+import { BLOCK_MENU, NO_TEXT, olNumbers, newBlock, blockId, hiddenIds, unitOf, moveBlocks, canIndent, INDENTABLE, MAX_INDENT, findAll, backlinks, renameLinks, sameTitle, imageBlock, textToBlocks, splitBlock, mergeBlocks, clozeFrom, pageTitle, parseTable, isTableText, tableToMarkdown, cardsStatus, sectionIds, STATUS, pageToMarkdown, pageContent } from '../pages.js';
+import { mergePage, same } from '../sync.js';
 import { $, main, S, esc, imgHTML, fmt, plain, cardList, toast, toastAction, fail, tagChips, algo } from '../comun.js';
 import { saveSnapSoon } from './cuenta.js';
 import { deckLang, todayQueue } from './estudio.js';
@@ -37,21 +38,36 @@ export const pageRow = p => ({ id: p.id, owner: S.uid, title: p.title || '', ico
   ...(S.pageTagsMissing ? {} : { tags: p.tags || [] }) });
 // Guardar un apunte sobre la versión de la nube que se tiene (synced_at): si otro dispositivo lo cambió entretanto,
 // lo de aquí va a una copia (ver savePage en backend-supabase.js y el aviso de abajo)
+// base: el contenido de esa versión, para juntar bloque a bloque si otro dispositivo lo cambió
 export function sendPage(p) {
   const row = { ...pageRow(p), updated_at: p.updated_at || new Date().toISOString() };
   const bases = p.synced_at === undefined ? undefined : [p.synced_at];
+  const base = p.base;
   p.synced_at = row.updated_at;
-  return api.savePage(row, bases);
+  p.base = pageContent(row);
+  return api.savePage(row, bases, base);
 }
+// Otro dispositivo cambió el apunte y se ha juntado bloque a bloque: lo de la nube (row) encima de lo de aquí. Lo
+// escrito aquí después del envío (sent) se mantiene: se junta otra vez con lo recibido
+addEventListener('flaski-page-merged', e => {
+  const { row, sent } = e.detail || {};
+  const p = row?.id && S.pages.get(row.id);
+  if (!p) return;
+  const m = mergePage(pageContent(sent), pageContent(p), pageContent(row));
+  Object.assign(p, m.ok ? m.row : pageContent(row), { updated_at: row.updated_at, synced_at: row.updated_at, base: pageContent(row) });
+  if (m.ok && !same(pageContent(p), pageContent(row))) savePageSoon(p);   // lo escrito después del envío
+  if (S.view === 'page' && S.pageId === p.id && !document.querySelector('[data-block-input]')) renderPage();
+  else if (['notes', 'library'].includes(S.view)) go(S.view, {});
+});
 addEventListener('flaski-page-conflict', e => {
   const { theirs, copy } = e.detail || {};
   if (!theirs?.id || !copy?.id) return;
   const mine = S.pages.get(theirs.id), blocks = b => (Array.isArray(b) ? b : []);
   // La copia, con lo último de aquí (lo que aún esperaba para guardarse va a ella)
-  const c = { ...copy, blocks: blocks(mine?.blocks ?? copy.blocks), synced_at: copy.updated_at };
+  const c = { ...copy, blocks: blocks(mine?.blocks ?? copy.blocks), synced_at: copy.updated_at, base: pageContent(copy) };
   S.pages.set(c.id, c);
   if (pageTimers.has(theirs.id)) { clearTimeout(pageTimers.get(theirs.id)); pageTimers.delete(theirs.id); sendPage(c).catch(() => {}); }
-  S.pages.set(theirs.id, { ...theirs, blocks: blocks(theirs.blocks), synced_at: theirs.updated_at });
+  S.pages.set(theirs.id, { ...theirs, blocks: blocks(theirs.blocks), synced_at: theirs.updated_at, base: pageContent(theirs) });
   if (['page', 'notes', 'library'].includes(S.view)) go(S.view, {});
   toastAction('Este apunte cambió en otro dispositivo. Lo de aquí está en una copia', 'Ver la copia', () => go('page', { pageId: c.id }), { ms: 10000 });
 });

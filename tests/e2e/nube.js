@@ -1,6 +1,7 @@
 // Supabase de mentira para probar el modo con cuentas sin tocar la base de datos real:
 // una sesión ya iniciada en el navegador y una API REST en memoria.
 import { expect } from '@playwright/test';
+import { initDb, dbRoute, missingV13 } from './nube-db.js';
 
 export const UID = '11111111-1111-4111-8111-111111111111';
 const URL = 'https://test.supabase.co';
@@ -21,8 +22,10 @@ const DECK = { id: 'd0000000-0000-4000-8000-000000000001', owner: UID, name: 'Tu
 const card = (n, q, a) => ({ id: `c000000${n}-0000-4000-8000-000000000001`, deck_id: DECK.id, owner: UID, front: q, back: a, note: '', position: n, note_id: `n${n}`, type_id: 'basic', template: 't1', fields: { q, a }, hint: '', tags: [] });
 
 // Monta el servidor falso en la página. Devuelve su estado: lo recibido y un interruptor de red.
-export async function mockCloud(page) {
-  const srv = {
+// Opciones: db (una base de datos más fiel, ver nube-db.js; v13: false, sin la versión 13 de schema.sql),
+// srv (el de otro dispositivo, para compartir la nube) y dev (el nombre de este dispositivo: srv.off[dev] le corta la red)
+export async function mockCloud(page, { db = false, v13 = true, srv: shared = null, dev = '' } = {}) {
+  const srv = shared || {
     reachable: true,
     tables: { decks: [DECK], cards: [card(1, 'ev', 'casa'), card(2, 'kapı', 'puerta'), card(3, 'su', 'agua')], progress: [], review_log: [], folders: [], tags: [], note_types: [], review_events: [] },
     writes: [],   // [método, tabla, cuerpo]
@@ -30,10 +33,12 @@ export async function mockCloud(page) {
     // Amigos: lo que devuelven las funciones de schema.sql (missing: como si faltara ejecutarlo)
     social: { code: 'EVA7K2QX', share: true, friends: [], requests: [], cheers: [], result: 'sent', missing: false },
   };
+  if (db && !srv.db) initDb(srv, { v13 });
+  srv.off ||= {};
   await page.route('**/js/config.js*', r => r.fulfill({ contentType: 'text/javascript', body: CONFIG }));
   await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, ['sb-test-auth-token', JSON.stringify(SESSION)]);
   await page.route(`${URL}/**`, async route => {
-    if (!srv.reachable) return route.abort('internetdisconnected');
+    if (!srv.reachable || (dev && srv.off[dev])) return route.abort('internetdisconnected');
     const req = route.request();
     const u = new globalThis.URL(req.url());
     const path = u.pathname.replace('/rest/v1/', '');
@@ -82,6 +87,15 @@ export async function mockCloud(page) {
       return json(SOCIAL[fn] ? SOCIAL[fn]() : null);
     }
     const method = req.method();
+    if (srv.db) {
+      const r = dbRoute(srv, req, u, path);
+      if (r) return r.body === null ? route.fulfill({ status: r.status, body: '' }) : json(r.body, r.status);
+    } else {
+      // Sin db, una base de datos aún sin la versión 13 de schema.sql (sincronizar)
+      if (path === 'rpc/save_progress') return json({ code: 'PGRST202', message: 'Could not find the function' }, 404);
+      const miss = missingV13(srv, path, u);
+      if (miss) return json(miss.body, miss.status);
+    }
     // Apuntes: con sus filtros (id=eq.…, updated_at=in.(…)), para guardar sobre una versión y ver si otro la cambió
     const match = r => [...u.searchParams].every(([k, v]) => {
       if (!(k in r)) return true;
@@ -116,7 +130,9 @@ export async function mockCloud(page) {
       if (path === 'profiles') return json(single ? { id: UID, display_name: 'Prueba' } : [{ id: UID, display_name: 'Prueba' }]);
       // Los ajustes: los últimos guardados (srv.settings; al principio, los de siempre)
       if (path === 'settings') { const row = srv.settings || { new_per_day: 15, prefs: {} }; return single ? json(row) : json([row]); }
-      return json(srv.tables[path] || []);
+      // (con sus filtros: al cambiar una fila se pide antes tal como está)
+      const rows = (srv.tables[path] || []).filter(match);
+      return single ? json(rows[0] ?? null) : json(rows);
     }
     srv.writes.push([method, path, req.postData() ? req.postDataJSON() : null]);
     if (path === 'settings' && method === 'POST') { const b = req.postDataJSON(); srv.settings = { ...(srv.settings || {}), ...(Array.isArray(b) ? b[0] : b) }; }

@@ -94,7 +94,7 @@ Manda el enlace a tus amigos y que se creen su cuenta. Para empezar, en **Explor
 
 En el ordenador puedes usar el teclado: **Espacio** para mostrar la respuesta y **1-4** para valorar.
 
-**Sin conexión:** con la app instalada en el móvil se puede estudiar sin internet (en el metro o en el avión). Lo que hagas se guarda en el móvil y se envía solo al volver la conexión; arriba se ve un aviso «Sin conexión · N cambios por enviar». Para abrir la app sin internet tienes que haberla abierto al menos una vez con conexión en ese dispositivo. Sin conexión solo se puede estudiar y cambiar ajustes: crear o editar mazos y tarjetas necesita internet. Al cerrar sesión se borra la copia guardada en el dispositivo.
+**Sin conexión:** con la app instalada en el móvil se puede estudiar sin internet (en el metro o en el avión). Lo que hagas se guarda en el móvil y se envía solo al volver la conexión; arriba se ve un aviso «Sin conexión · N cambios por enviar». Para abrir la app sin internet tienes que haberla abierto al menos una vez con conexión en ese dispositivo. Sin conexión también se pueden crear, editar y borrar listas, preguntas, carpetas, etiquetas y apuntes. Si dos dispositivos cambian lo mismo, se queda lo más reciente, aunque llegue después; un apunte cambiado en los dos en partes distintas se junta solo, y si los dos cambian la misma parte, lo de uno va a una copia. Al abrir, la app pide solo lo que ha cambiado desde la última vez (una vez al día, todo). Al cerrar sesión se borra la copia guardada en el dispositivo.
 
 ---
 
@@ -112,6 +112,7 @@ js/backend-supabase.js  Guardar en Supabase (cuentas, nube)
 js/backend-local.js     Guardar en el navegador (modo local)
 js/rows.js              Conversión de fechas compartida por los dos
 js/outbox.js            Cola de cambios pendientes de enviar (sin conexión)
+js/sync.js              Sincronizar: juntar cambios y apuntes de dos dispositivos, pedir solo lo cambiado
 js/snapshot.js          Copia de tus datos en el navegador para abrir sin conexión
 js/srs.js               Algoritmo de repaso espaciado (independiente)
 js/org.js               Carpetas, etiquetas, orden y filtros (independiente)

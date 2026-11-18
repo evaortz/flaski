@@ -37,7 +37,8 @@ test('Safari: si el navegador no deja guardar la imagen, el tema se crea entero 
 
 test('Safari con cuenta: si falla a medias, al volver a pulsar se completa lo que falta (sin otra lista ni otro apunte)', async ({ page }) => {
   const srv = await mockCloud(page);
-  srv.failWrite = { path: 'cards', status: 500, body: { code: 'XX000', message: 'fallo de prueba' } };
+  // (un rechazo del servidor: un fallo de red o un 500 ya no se ve, se reintenta solo al volver)
+  srv.failWrite = { path: 'cards', status: 400, body: { code: '23514', message: 'fallo de prueba' } };
   await openCloud(page);
   await start(page);
   await expect(page.locator('#toast')).toContainText('fallo de prueba');

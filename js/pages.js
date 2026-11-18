@@ -327,6 +327,9 @@ export function pageSnippet(page, n = 110) {
 // Texto para buscar en una página
 export const pageSearchText = page => `${page.title || ''} ${(page.blocks || []).map(b => b.text).join(' ')}`;
 // Un apunte vacío: sin título ni icono, sin preguntas y sin nada escrito (ni imagen, tabla, separador o código)
+// El contenido de un apunte que se junta bloque a bloque con el de otro dispositivo (ver mergePage en sync.js)
+// (una copia: los bloques se editan en su sitio, y la versión de partida no puede cambiar con ellos)
+export const pageContent = p => structuredClone({ title: p.title || '', icon: p.icon || '', deck_id: p.deck_id || null, folder_id: p.folder_id || null, tags: p.tags || [], blocks: Array.isArray(p.blocks) ? p.blocks : [] });
 export function isEmptyPage(p, hasCards = false) {
   if (!p || hasCards || String(p.title || '').trim() || p.icon) return false;
   return !(p.blocks || []).some(b => String(b.text || '').trim() || ['img', 'table', 'hr', 'code'].includes(b.type));

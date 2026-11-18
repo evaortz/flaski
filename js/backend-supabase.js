@@ -6,8 +6,24 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { toRow, progressCols } from './rows.js';
 import { createOutbox } from './outbox.js';
 import { mergeSynced } from './prefs.js';
+import { fillRow, mergeFields, mergePage, stamp } from './sync.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+
+/* ---------------- Sincronizar (versión 13 de schema.sql) ----------------
+   Con ella, cada fila lleva la hora de la nube en que cambió (srv_at) y lo borrado deja rastro (deletions): al abrir
+   se pide solo lo cambiado. Preguntas, carpetas y etiquetas llevan además updated_at (cuándo se editó), para que al
+   juntar un cambio gane lo más reciente, y el progreso edited_at. Sin ella, todo funciona como antes. Se recuerda
+   lo que se vio la última vez, para saberlo ya al arrancar sin conexión */
+const CAP_KEY = 'flaski-sync-v13';
+export const caps = { v13: (() => { try { return localStorage.getItem(CAP_KEY) === '1'; } catch { return false; } })() };
+function setV13(on) { caps.v13 = on; try { if (on) localStorage.setItem(CAP_KEY, '1'); else localStorage.removeItem(CAP_KEY); } catch {} }
+// Tablas cuyo cambio se junta con lo de la nube por fechas (los apuntes van aparte, bloque a bloque)
+const STAMPED = t => ['decks', 'note_types'].includes(t) || (caps.v13 && ['cards', 'folders', 'tags'].includes(t));
+const isMissingCol = e => !!e && (e.code === '42703' || e.code === 'PGRST204' || e.code === '42P01' || e.code === 'PGRST205');
+// Para devolver la fila entera al cambiarla sin conexión: la app dice qué tiene (ver setLookup en cuenta.js)
+let lookup = () => null;
+export function setLookup(fn) { lookup = fn; }
 
 function check({ data, error, status }) {
   if (error) { if (error.status == null) error.status = status; throw error; }
@@ -18,21 +34,77 @@ function check({ data, error, status }) {
 // Lo que se hace al estudiar (respuestas, progreso, registro diario, ajustes) pasa por una cola que se
 // guarda en el navegador: sin red no se pierde y se envía en cuanto vuelve. Cada cuenta tiene la suya.
 const send = {
-  saveProgress: (uid, cardId, s) => sb.from('progress').upsert(toRow(uid, cardId, s)).then(check),
+  // at: cuándo se respondió aquí. Con la versión 13, la nube se queda con lo más reciente aunque llegue antes
+  // (estudiaste sin conexión en el móvil y después en el ordenador: vale lo del ordenador)
+  saveProgress: async (uid, cardId, s, at) => {
+    const row = toRow(uid, cardId, s);
+    if (caps.v13 && at) {
+      const { error } = await sb.rpc('save_progress', { p: { ...row, edited_at: new Date(at).toISOString() } });
+      if (!error) return;
+      if (!isMissingFn(error)) throw error;
+    }
+    return sb.from('progress').upsert(row).then(check);
+  },
+  // Filas: crear (con el id ya puesto aquí), cambiar campo a campo y borrar
+  // ins(tabla, filas, cuándo, juntar): con juntar, las que ya estén se dejan (al reintentar un envío a medias)
+  ins: async (table, rows, at, upsert) => {
+    const out = [];
+    for (const part of chunks(rows, 500)) {
+      const q = upsert ? sb.from(table).upsert(part, { onConflict: 'id', ignoreDuplicates: true }) : sb.from(table).insert(part);
+      out.push(...check(await q.select()));
+    }
+    return out;
+  },
+  // upd(tabla, id, cambio, lo que había, cuándo): si otro dispositivo cambió la fila entretanto, campo a campo
+  // (ver mergeFields); lo que gana la nube se avisa a la app. null si la fila ya no existe
+  upd: async (table, id, fields, old, at) => {
+    if (!STAMPED(table)) return check(await sb.from(table).update(fields).eq('id', id).select()).at(0) || null;
+    for (let i = 0; i < 4; i++) {
+      const cur = check(await sb.from(table).select('*').eq('id', id).maybeSingle());
+      if (!cur) return null;
+      const { apply, lost } = mergeFields(cur, old, fields, at);
+      if (lost.length) globalThis.dispatchEvent?.(new CustomEvent('flaski-sync-lost', { detail: { table, row: cur, fields: lost } }));
+      if (!Object.keys(apply).length) return cur;
+      const when = new Date(Math.max(stamp(at), stamp(cur.updated_at))).toISOString();
+      const rows = check(await sb.from(table).update({ ...apply, updated_at: when }).eq('id', id).eq('updated_at', cur.updated_at).select());
+      if (rows.length) return rows[0];
+    }
+    throw Object.assign(new Error('La fila cambia sin parar: se reintenta luego'), { status: 503 });
+  },
+  del: (table, id) => sb.from(table).delete().eq('id', id).then(check),
+  retype: (oldTypeId, newTypeId) => sb.from('cards').update({ type_id: newTypeId }).eq('type_id', oldTypeId).then(check),
+  clearMany: async (uid, cardIds) => {
+    if (!cardIds) { check(await sb.from('progress').delete().eq('user_id', uid)); return; }
+    for (let i = 0; i < cardIds.length; i += 200) check(await sb.from('progress').delete().eq('user_id', uid).in('card_id', cardIds.slice(i, i + 200)));
+  },
   clearProgress: (uid, cardId) => sb.from('progress').delete().eq('user_id', uid).eq('card_id', cardId).then(check),
   addEvent: ev => sb.from('review_events').upsert(ev, { onConflict: 'id', ignoreDuplicates: true }).then(check),
   deleteEvent: id => sb.from('review_events').delete().eq('id', id).then(check),
   bumpLog: (uid, day, delta, localCount) => sendBump(uid, day, delta, localCount),
   // bases: las versiones de la nube sobre las que se editó (su updated_at). Si ahí ya hay otra, es que otro
-  // dispositivo cambió el apunte: el suyo se queda y lo de aquí va a una copia. Sin bases, se guarda sin mirar
-  savePage: async (page, bases) => {
+  // dispositivo cambió el apunte. base: el contenido de la primera de esas versiones; con ella, lo de los dos se
+  // junta bloque a bloque (ver mergePage) y la app recibe el resultado. Si los dos cambiaron lo mismo (o no hay
+  // base), el suyo se queda y lo de aquí va a una copia. Sin bases, se guarda sin mirar
+  savePage: async (page, bases, base) => {
     const row = { ...page, updated_at: page.updated_at || new Date().toISOString() };
     if (!Array.isArray(bases)) return sb.from('pages').upsert(row).then(check);
     const known = bases.filter(Boolean);
     if (known.length && check(await sb.from('pages').update(row).eq('id', row.id).in('updated_at', known).select('id')).length) return;
-    const cur = check(await sb.from('pages').select('*').eq('id', row.id).maybeSingle());
+    let cur = check(await sb.from('pages').select('*').eq('id', row.id).maybeSingle());
     if (!cur) return sb.from('pages').upsert(row).then(check);   // aún no está en la nube (creado sin red)
     if (+new Date(cur.updated_at) === +new Date(row.updated_at)) return;   // ya había llegado (se perdió la respuesta)
+    for (let i = 0; base && i < 3; i++) {
+      const m = mergePage(base, row, cur);
+      if (!m.ok) break;
+      const merged = { ...m.row, updated_at: new Date(Math.max(Date.now(), stamp(cur.updated_at) + 1)).toISOString() };
+      delete merged.srv_at;
+      if (check(await sb.from('pages').update(merged).eq('id', row.id).eq('updated_at', cur.updated_at).select('id')).length) {
+        globalThis.dispatchEvent?.(new CustomEvent('flaski-page-merged', { detail: { row: merged, sent: row } }));
+        return;
+      }
+      cur = check(await sb.from('pages').select('*').eq('id', row.id).maybeSingle());
+      if (!cur) return sb.from('pages').upsert(row).then(check);
+    }
     const copy = { ...row, id: crypto.randomUUID(), title: `${row.title || 'Sin título'} (copia de este dispositivo)`.slice(0, 120), updated_at: new Date().toISOString() };
     check(await sb.from('pages').insert(copy));
     globalThis.dispatchEvent?.(new CustomEvent('flaski-page-conflict', { detail: { theirs: cur, copy } }));
@@ -63,6 +135,7 @@ export const offline = {
       return send[op](...args);
     };
     box = createOutbox({ key: 'flaski-outbox:' + uid, run, onChange });
+    boxUid = uid;
     onChange(box.size);
     return box.flush();
   },
@@ -74,6 +147,27 @@ export const offline = {
   clear() { box?.clear(); },
 };
 const queued = op => (...args) => (box ? box.push(op, ...args) : send[op](...args));
+let boxUid = null;
+// Por la cola, y si el servidor lo rechaza en el acto (no por la red), el error llega a quien lo pidió
+const strict = (op, args) => (box ? box.send(op, args, { strict: true }) : send[op](...args));
+
+/* ---------------- Filas por la cola ----------------
+   Crear, cambiar y borrar listas, preguntas, carpetas, etiquetas, tipos y apuntes funciona también sin conexión:
+   el id se pone aquí, la fila se devuelve al momento tal como quedará y el envío espera a que vuelva la red */
+async function insertRows(table, rows, upsert = false) {
+  const at = Date.now();
+  const mine = rows.map(r => ({ id: r.id || crypto.randomUUID(), ...r }));
+  const back = await strict('ins', [table, mine, at, upsert]);
+  const got = new Map((back || []).map(r => [r.id, r]));
+  return mine.map(r => got.get(r.id) || fillRow(table, r, r.owner || boxUid, at));
+}
+async function updateRow(table, id, fields) {
+  const at = Date.now(), cur = lookup(table, id);
+  const old = cur ? Object.fromEntries(Object.keys(fields).map(k => [k, cur[k]])) : null;
+  const back = await strict('upd', [table, id, fields, old, at]);
+  return back || { ...(cur || { id }), ...fields, ...(STAMPED(table) ? { updated_at: new Date(at).toISOString() } : {}) };
+}
+const deleteRow = (table, id) => strict('del', [table, id]);
 
 // Supabase devuelve como máximo 1000 filas por consulta: pedimos por páginas.
 async function fetchAll(build) {
@@ -130,7 +224,7 @@ export async function loadAll(uid, { retry = true } = {}) {
   const yearAgo = new Date(Date.now() - 400 * 864e5).toISOString();
   const from = t => { const q = sb.from(t); return { select: (...a) => q.select(...a).retry(retry) }; };
   // Todo a la vez, también los apuntes y las comprobaciones de columnas: cada consulta en serie es otro viaje por la red
-  const [profile, settings, decks, cards, progress, log, folders, tags, types, events, pagesRes, tagsCheck, fsrsCheck] = await Promise.all([
+  const [profile, settings, decks, cards, progress, log, folders, tags, types, events, pagesRes, tagsCheck, fsrsCheck, v13Check] = await Promise.all([
     from('profiles').select('id, display_name').eq('id', uid).maybeSingle().then(check),
     from('settings').select('new_per_day, prefs').eq('user_id', uid).maybeSingle().then(check),
     fetchAll(() => from('decks').select('*').eq('owner', uid).order('created_at')),
@@ -150,12 +244,32 @@ export async function loadAll(uid, { retry = true } = {}) {
     sb.from('pages').select('tags').limit(1).retry(retry),
     // ¿Tiene ya progress las columnas de FSRS (schema.sql, versión 9)? Si no, se guarda sin ellas
     sb.from('progress').select('stability').limit(1).retry(retry),
+    // ¿Y la versión 13 (sincronizar)? Su última columna
+    sb.from('progress').select('edited_at').limit(1).retry(retry),
   ]);
+  setV13(!v13Check.error);
   const pagesMissing = !!pagesRes.missing, pages = pagesRes.rows || [];
   const tagsErr = tagsCheck.error, fsrsErr = fsrsCheck.error;
   const pageTagsMissing = !pagesMissing && !!tagsErr && (tagsErr.code === '42703' || /tags/.test(tagsErr.message || ''));
   progressCols.extra = !(fsrsErr && (fsrsErr.code === '42703' || /stability/.test(fsrsErr.message || '')));
   return { profile, settings, decks, cards, progress, log, folders, tags, types, events, pages, pagesMissing, pageTagsMissing };
+}
+
+// Solo lo que ha cambiado en la nube desde la marca cursor (srv_at; con un margen, por si algo se guardó a la vez),
+// y lo borrado. Los ajustes, el perfil y el registro de días, enteros (son poca cosa). Ver applyDelta en sync.js
+export async function loadChanges(uid, cursor) {
+  const after = new Date(stamp(cursor) - 10 * 60e3).toISOString();
+  const since = new Date(Date.now() - 372 * 864e5).toISOString().slice(0, 10);
+  const mine = t => (['progress', 'review_events'].includes(t) ? 'user_id' : 'owner');
+  const changed = t => fetchAll(() => sb.from(t).select('*').eq(mine(t), uid).gt('srv_at', after).order('srv_at'));
+  const [profile, settings, log, decks, cards, progress, folders, tags, types, events, pages, deletions] = await Promise.all([
+    sb.from('profiles').select('id, display_name').eq('id', uid).maybeSingle().then(check),
+    sb.from('settings').select('new_per_day, prefs').eq('user_id', uid).maybeSingle().then(check),
+    fetchAll(() => sb.from('review_log').select('day, count').eq('user_id', uid).gte('day', since)),
+    ...['decks', 'cards', 'progress', 'folders', 'tags', 'note_types', 'review_events', 'pages'].map(changed),
+    fetchAll(() => sb.from('deletions').select('tbl, row_id, srv_at').eq('owner', uid).gt('srv_at', after).order('srv_at')),
+  ]).catch(e => { if (isMissingCol(e)) setV13(false); throw e; });
+  return { profile, settings, log, decks, cards, progress, folders, tags, types, events, pages, deletions };
 }
 
 /* ---------------- Perfil y ajustes ---------------- */
@@ -165,12 +279,9 @@ export async function saveProfile(uid, display_name) {
 export const saveSettings = queued('saveSettings');
 
 /* ---------------- Progreso ---------------- */
-export const saveProgress = queued('saveProgress');
+export const saveProgress = (uid, cardId, st) => (box ? box.push('saveProgress', uid, cardId, st, Date.now()) : send.saveProgress(uid, cardId, st, Date.now()));
 export const clearProgress = queued('clearProgress');
-export async function clearManyProgress(uid, cardIds) {
-  if (!cardIds) { check(await sb.from('progress').delete().eq('user_id', uid)); return; }
-  for (let i = 0; i < cardIds.length; i += 200) check(await sb.from('progress').delete().eq('user_id', uid).in('card_id', cardIds.slice(i, i + 200)));
-}
+export async function clearManyProgress(uid, cardIds) { await strict('clearMany', [uid, cardIds || null]); }
 export function dumpLocal() { return null; }
 export async function restoreLocal() { throw new Error('Solo disponible en modo local'); }
 // Suma delta (+1 al responder, −1 al deshacer) al contador del día en el servidor y devuelve el total.
@@ -191,32 +302,17 @@ export async function saveLog(uid, day, count) {
 }
 
 /* ---------------- Mazos ---------------- */
-export async function createDeck(fields) {
-  return check(await sb.from('decks').insert(fields).select().single());
-}
-export async function updateDeck(id, fields) {
-  return check(await sb.from('decks').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id).select().single());
-}
-export async function deleteDeck(id) {
-  check(await sb.from('decks').delete().eq('id', id));
-}
+export async function createDeck(fields) { return (await insertRows('decks', [fields]))[0]; }
+export const updateDeck = (id, fields) => updateRow('decks', id, fields);
+export async function deleteDeck(id) { await deleteRow('decks', id); }
 
 /* ---------------- Tarjetas ---------------- */
-export async function createCards(rows) {
-  const out = [];
-  for (const part of chunks(rows, 500)) out.push(...check(await sb.from('cards').insert(part).select()));
-  return out;
-}
-export async function updateCard(id, fields) {
-  return check(await sb.from('cards').update(fields).eq('id', id).select().single());
-}
+// (si un envío se corta a medias, al reintentarlo las que ya llegaron se dejan como están)
+export const createCards = rows => insertRows('cards', rows, true);
+export const updateCard = (id, fields) => updateRow('cards', id, fields);
 // Pasa todas tus tarjetas de un tipo a otro (al retirar las copias de tipos por idioma)
-export async function retypeCards(oldTypeId, newTypeId) {
-  check(await sb.from('cards').update({ type_id: newTypeId }).eq('type_id', oldTypeId));
-}
-export async function deleteCard(id) {
-  check(await sb.from('cards').delete().eq('id', id));
-}
+export async function retypeCards(oldTypeId, newTypeId) { await strict('retype', [oldTypeId, newTypeId]); }
+export async function deleteCard(id) { await deleteRow('cards', id); }
 
 /* ---------------- Mazos públicos ---------------- */
 export async function publicDecks() {
@@ -246,37 +342,19 @@ export async function getPublicDeck(id) {
 }
 
 /* ---------------- Carpetas ---------------- */
-export async function createFolder(fields) {
-  return check(await sb.from('folders').insert(fields).select().single());
-}
-export async function updateFolder(id, fields) {
-  return check(await sb.from('folders').update(fields).eq('id', id).select().single());
-}
-export async function deleteFolder(id) {
-  check(await sb.from('folders').delete().eq('id', id));
-}
+export async function createFolder(fields) { return (await insertRows('folders', [fields]))[0]; }
+export const updateFolder = (id, fields) => updateRow('folders', id, fields);
+export async function deleteFolder(id) { await deleteRow('folders', id); }
 
 /* ---------------- Etiquetas ---------------- */
-export async function createTag(fields) {
-  return check(await sb.from('tags').insert(fields).select().single());
-}
-export async function updateTag(id, fields) {
-  return check(await sb.from('tags').update(fields).eq('id', id).select().single());
-}
-export async function deleteTag(id) {
-  check(await sb.from('tags').delete().eq('id', id));
-}
+export async function createTag(fields) { return (await insertRows('tags', [fields]))[0]; }
+export const updateTag = (id, fields) => updateRow('tags', id, fields);
+export async function deleteTag(id) { await deleteRow('tags', id); }
 
 /* ---------------- Tipos de tarjeta ---------------- */
-export async function createType(fields) {
-  return check(await sb.from('note_types').insert(fields).select().single());
-}
-export async function updateType(id, fields) {
-  return check(await sb.from('note_types').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id).select().single());
-}
-export async function deleteType(id) {
-  check(await sb.from('note_types').delete().eq('id', id));
-}
+export async function createType(fields) { return (await insertRows('note_types', [fields]))[0]; }
+export const updateType = (id, fields) => updateRow('note_types', id, fields);
+export async function deleteType(id) { await deleteRow('note_types', id); }
 
 /* ---------------- Historial de respuestas ---------------- */
 export const addEvent = queued('addEvent');
@@ -346,17 +424,11 @@ export function imageStore(uid) {
 // Se guarda la página entera por la cola: escribir apuntes sin conexión no pierde nada
 export const savePage = queued('savePage');
 const removeImage = queued('removeImage');
-// Crear sin pasar por la cola (al restaurar copias hay que saber al momento si el id ya existe)
-export async function createPage(fields) {
-  return check(await sb.from('pages').insert(fields).select().single());
-}
-export async function deletePage(id) {
-  check(await sb.from('pages').delete().eq('id', id));
-}
+// Crear (con conexión, un id repetido falla en el acto: al restaurar copias hay que saberlo)
+export async function createPage(fields) { return (await insertRows('pages', [fields]))[0]; }
+export async function deletePage(id) { await deleteRow('pages', id); }
 // Papelera: marca (o desmarca con null) un apunte como borrado; fields: dónde vuelve, su título…
-export async function trashPage(id, when, fields = {}) {
-  check(await sb.from('pages').update({ deleted_at: when, ...fields }).eq('id', id));
-}
+export async function trashPage(id, when, fields = {}) { await updateRow('pages', id, { deleted_at: when, ...fields }); }
 
 /* ---------------- Borrar la cuenta ---------------- */
 // Primero las imágenes (desde la base de datos no se pueden borrar), luego todo lo demás con delete_my_account

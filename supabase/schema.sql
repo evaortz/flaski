@@ -626,3 +626,95 @@ begin
   end loop;
 end $$;
 create unique index if not exists cheers_one_per_kind_idx on public.cheers (from_user, to_user, day, (kind = 'bravo'));
+
+-- ---------- Sincronizar entre dispositivos (versión 13) ----------
+-- Se puede ejecutar antes o después de subir la app: sin esto, la app sincroniza como antes.
+--  · srv_at: la hora de la nube a la que cambió cada fila (la pone la base de datos, no el dispositivo). Al abrir,
+--    la app pide solo lo cambiado desde la última vez, en vez de todo.
+--  · deletions: lo que se borra deja rastro unos días, para quitarlo también en los demás dispositivos.
+--  · updated_at en preguntas, carpetas y etiquetas: cuándo se editó. Si dos dispositivos cambian lo mismo, gana lo
+--    más reciente aunque llegue después (antes ganaba lo último en llegar).
+--  · progress.edited_at y save_progress: igual con el progreso de cada pregunta (se crea al final: la app mira esa
+--    columna para saber si ya está todo).
+alter table public.cards   add column if not exists updated_at timestamptz not null default now();
+alter table public.folders add column if not exists updated_at timestamptz not null default now();
+alter table public.tags    add column if not exists updated_at timestamptz not null default now();
+
+create or replace function public.touch_srv_at() returns trigger language plpgsql as $$
+begin
+  new.srv_at := clock_timestamp();
+  return new;
+end;
+$$;
+
+-- (sin clave ajena hacia auth.users: al borrar la cuenta, sus filas se borran en cascada y dejan rastro aquí)
+create table if not exists public.deletions (
+  owner  uuid not null,
+  tbl    text not null,
+  row_id text not null,
+  srv_at timestamptz not null default clock_timestamp()
+);
+create index if not exists deletions_owner_idx on public.deletions (owner, srv_at);
+alter table public.deletions enable row level security;
+drop policy if exists "mis borrados" on public.deletions;
+create policy "mis borrados" on public.deletions for select to authenticated using (owner = auth.uid());
+
+create or replace function public.log_deletion() returns trigger language plpgsql security definer set search_path = public as $$
+declare o uuid; r text;
+begin
+  if tg_table_name in ('progress', 'review_events') then o := old.user_id; else o := old.owner; end if;
+  if tg_table_name = 'progress' then r := old.card_id::text; else r := old.id::text; end if;
+  insert into public.deletions (owner, tbl, row_id) values (o, tg_table_name, r);
+  -- Los rastros de hace más de 60 días ya no hacen falta: un dispositivo que lleva tanto sin abrir lo carga todo
+  if random() < 0.01 then delete from public.deletions where srv_at < now() - interval '60 days'; end if;
+  return old;
+end;
+$$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['decks', 'cards', 'folders', 'tags', 'note_types', 'pages', 'progress', 'review_events'] loop
+    execute format('alter table public.%I add column if not exists srv_at timestamptz not null default clock_timestamp()', t);
+    execute format('create index if not exists %I on public.%I (%I, srv_at)', t || '_srv_at_idx', t,
+      case when t in ('progress', 'review_events') then 'user_id' else 'owner' end);
+    execute format('drop trigger if exists touch_srv_at on public.%I', t);
+    execute format('create trigger touch_srv_at before insert or update on public.%I for each row execute function public.touch_srv_at()', t);
+    execute format('drop trigger if exists log_deletion on public.%I', t);
+    execute format('create trigger log_deletion after delete on public.%I for each row execute function public.log_deletion()', t);
+  end loop;
+end $$;
+
+-- Borrar la cuenta: también sus rastros (los deja el propio borrado en cascada)
+create or replace function public.delete_my_account()
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sin sesión'; end if;
+  delete from auth.users where id = me;
+  delete from public.deletions where owner = me;
+end;
+$$;
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+-- Guardar el progreso de una pregunta: si ya hay uno respondido después (en otro dispositivo), se queda ese
+create or replace function public.save_progress(p jsonb)
+returns void language plpgsql security invoker set search_path = public as $$
+declare r public.progress;
+begin
+  if auth.uid() is null then raise exception 'Sin sesión'; end if;
+  r := jsonb_populate_record(null::public.progress, p);
+  r.user_id := auth.uid();
+  insert into public.progress as x select r.*
+  on conflict (user_id, card_id) do update set
+    reps = excluded.reps, "interval" = excluded."interval", ease = excluded.ease, lapses = excluded.lapses,
+    due = excluded.due, first_seen = excluded.first_seen, last = excluded.last,
+    stability = excluded.stability, difficulty = excluded.difficulty, edited_at = excluded.edited_at
+  where x.edited_at is null or excluded.edited_at is null or x.edited_at <= excluded.edited_at;
+end;
+$$;
+revoke execute on function public.save_progress(jsonb) from public, anon;
+grant execute on function public.save_progress(jsonb) to authenticated;
+
+alter table public.progress add column if not exists edited_at timestamptz;

@@ -7,6 +7,7 @@ import { LANGS, summarize, activeTemplates } from '../cardtypes.js';
 import { setBaseRate } from '../tts.js';
 import { saveSnapshot, loadSnapshot, rememberUser } from '../snapshot.js';
 import { isRetryable } from '../outbox.js';
+import { applyRowOps, applyDelta, latestStamp } from '../sync.js';
 import { openOnboarding } from '../onboarding.js';
 import { openFirstRun, TEMAS, fileKind, temaCards } from '../primera-vez.js';
 import { DRAWING_SVG } from '../dibujos.js';
@@ -16,7 +17,7 @@ import { examIdFor } from '../plan2-migrar.js';
 import { maybeResumeSim } from './simulacro.js';
 import { temaSource } from '../primera-vez.js';
 import { markdownToPage, plainTextToPage, titleFromFile } from '../notesio.js';
-import { isEmptyPage } from '../pages.js';
+import { isEmptyPage, pageContent } from '../pages.js';
 import { suggestCards } from '../suggest.js';
 import { openNews, NEWS_VERSION, NEWS_ALWAYS, hasNews } from '../news.js';
 import { setRemote as setImageRemote, storeImage, flushUploads } from '../media.js';
@@ -128,6 +129,7 @@ export async function onSignedIn(session) {
   let queued = [];
   if (api.offline) {
     if (!session.offline) rememberUser(session.user);
+    api.setLookup(rowOf);
     const first = api.offline.start(S.uid, n => { S.pending = n; netState(); });
     queued = api.offline.pendingOps();
     first.then(afterFlush);
@@ -140,8 +142,10 @@ export async function onSignedIn(session) {
     window.__bootStep = 'pidiendo tus datos a Supabase';
     try {
       if (session.offline) throw new TypeError('Failed to fetch');
-      try { d = await api.loadAll(S.uid, { retry: false }); }
-      catch (e) { if (!isOffline(e) || await snapP) throw e; d = await api.loadAll(S.uid); }
+      // Con la copia de la última vez, solo lo que ha cambiado desde entonces (ver fetchData)
+      const base = await snapP;
+      try { d = await fetchData(base, { retry: false }); }
+      catch (e) { if (!isOffline(e) || base) throw e; d = await fetchData(null); }
       S.fromCache = false;
     } catch (e) {
       const snap = await snapP;
@@ -190,7 +194,10 @@ function applyData(d) {
   S.progress = new Map(d.progress.map(r => [r.card_id, api.fromRow(r)]));
   S.log = Object.fromEntries(d.log.map(r => [r.day, r.count]));
   // synced_at: la versión de la nube de cada apunte, para saber al guardar si otro dispositivo lo cambió
-  S.pages = new Map((d.pages || []).map(p => [p.id, { ...p, blocks: Array.isArray(p.blocks) ? p.blocks : [], synced_at: p.updated_at ?? null }]));
+  // base: el contenido de esa versión, para juntar bloque a bloque (ver mergePage en sync.js)
+  S.pages = new Map((d.pages || []).map(p => [p.id, { ...p, blocks: Array.isArray(p.blocks) ? p.blocks : [], synced_at: p.updated_at ?? null, base: p.base || pageContent(p) }]));
+  // Hasta dónde se tiene lo de la nube (srv_at) y cuándo se cargó todo por última vez (ver fetchData)
+  S.cursor = d.cursor || ''; S.fullAt = d.fullAt || 0;
   S.pagesMissing = !!d.pagesMissing;
   S.pageTagsMissing = !!d.pageTagsMissing;
   splitTrash();   // lo borrado (deleted_at) va a la papelera
@@ -510,9 +517,11 @@ function withPending(d, before = []) {
   const evs = new Map((d.events || []).map(e => [e.id, e]));
   const log = new Map(d.log.map(r => [r.day, r.count]));
   let settings = d.settings;
+  d = applyRowOps(d, ops, S.uid);
   const pages = new Map((d.pages || []).map(p => [p.id, p]));
   for (const { op, args } of ops) {
-    if (op === 'savePage') pages.set(args[0].id, args[0]);
+    // (con la versión de la nube sobre la que se editó, para juntar bloque a bloque si otro dispositivo lo cambia)
+    if (op === 'savePage') pages.set(args[0].id, { ...args[0], ...(args[2] ? { base: args[2] } : pages.get(args[0].id)?.base ? { base: pages.get(args[0].id).base } : {}) });
     if (op === 'saveProgress') prog.set(args[1], toRow(args[0], args[1], args[2]));
     else if (op === 'clearProgress') prog.delete(args[1]);
     else if (op === 'addEvent') evs.set(args[0].id, args[0]);
@@ -528,16 +537,48 @@ function withPending(d, before = []) {
   };
 }
 // Copia de lo que hay en pantalla (incluidos los cambios aún sin enviar), para abrir sin conexión
+// (con lo que hay en la papelera, que en S va aparte, y hasta dónde se tiene lo de la nube)
 function snapshotData() {
+  const tr = [...(S.trash?.values() || [])];
   return {
     profile: { display_name: S.name }, settings: { new_per_day: S.newPerDay, prefs: S.prefs },
-    decks: [...S.decks.values()], cards: [...S.cards.values()], folders: [...S.folders.values()],
+    decks: [...S.decks.values(), ...tr.flatMap(e => e.decks)], cards: [...S.cards.values(), ...tr.flatMap(e => e.cards)],
+    folders: [...S.folders.values(), ...tr.flatMap(e => [...(e.kind === 'folder' ? [e.item] : []), ...e.folders])],
     tags: [...S.tags.values()], types: [...S.types.values()],
-    progress: [...S.progress].map(([id, p]) => toRow(S.uid, id, p)),
+    progress: [...S.progress, ...tr.flatMap(e => e.progress)].map(([id, p]) => toRow(S.uid, id, p)),
     log: Object.entries(S.log).map(([day, count]) => ({ day, count })),
     events: S.events.map(({ t, ...e }) => e),
-    pages: [...S.pages.values()],
+    pages: [...S.pages.values(), ...tr.flatMap(e => e.pages)],
+    cursor: S.cursor || '', fullAt: S.fullAt || 0, pageTagsMissing: !!S.pageTagsMissing,
   };
+}
+// Los datos de la nube. Con una copia de aquí (base) que sabe hasta dónde tenía lo de la nube, solo lo cambiado desde
+// entonces; si no (o si la base de datos aún no tiene la versión 13, o hace más de un día de la última carga
+// entera, por si algo se descuadró), todo
+const FULL_EVERY = 24 * 3600e3;
+async function fetchData(base, opts) {
+  if (base?.cursor && api.loadChanges && api.syncCaps.v13 && Date.now() - (base.fullAt || 0) < FULL_EVERY) {
+    try {
+      const ch = await api.loadChanges(S.uid, base.cursor);
+      const d = applyDelta(base, ch), yearAgo = new Date(Date.now() - 400 * 864e5).toISOString();
+      d.events = d.events.filter(e => String(e.ts) >= yearAgo);
+      return { ...d, cursor: latestStamp(ch, base.cursor), fullAt: base.fullAt, pagesMissing: false, pageTagsMissing: !!base.pageTagsMissing };
+    } catch (e) { if (isOffline(e)) throw e; }
+  }
+  const d = await api.loadAll(S.uid, opts);
+  return { ...d, cursor: latestStamp(d), fullAt: Date.now() };
+}
+// La fila que tiene la app (para la cola: al cambiarla sin conexión se devuelve entera)
+const TBL = { decks: 'decks', cards: 'cards', folders: 'folders', tags: 'tags', note_types: 'types', pages: 'pages' };
+function rowOf(table, id) {
+  const m = S[TBL[table]];
+  if (m?.get(id)) return m.get(id);
+  for (const e of S.trash?.values() || []) {
+    const k = table === 'note_types' ? null : table;
+    const hit = k && [...(e[k] || []), ...(e.item?.id === id ? [e.item] : [])].find(x => x.id === id);
+    if (hit) return hit;
+  }
+  return null;
 }
 let snapTimer;
 function saveSnap() {
@@ -564,7 +605,7 @@ async function afterFlush(ok) {
     // Sin una sesión válida, Supabase devolvería listas vacías: mejor seguir con la copia
     const s = await api.auth.session();
     if (s?.user?.id !== S.uid) return;
-    const d = await api.loadAll(S.uid);
+    const d = await fetchData(snapshotData());
     applyData(withPending(d)); migrateDeckLangs(); S.fromCache = false; netState(); saveSnap(); render();
   } catch {}
 }
@@ -581,11 +622,21 @@ async function refreshData() {
     if (!(await api.offline.flush()) || busy()) return;
     const s = await api.auth.session();
     if (s?.user?.id !== S.uid) return;   // sin una sesión válida, Supabase devolvería listas vacías
-    const d = await api.loadAll(S.uid);
+    const d = await fetchData(snapshotData());
     if (busy() || s.user.id !== S.uid) return;   // mientras se cargaba, empezaste algo: la próxima vez
     applyData(withPending(d)); migrateDeckLangs(); netState(); saveSnap(); render();
   } catch {}
 }
+// Un cambio de aquí que llegó tarde: otro dispositivo cambió lo mismo después, así que se queda lo suyo (lo más
+// reciente). Se pone en pantalla y se avisa
+addEventListener('flaski-sync-lost', e => {
+  const { table, row } = e.detail || {};
+  const m = S[TBL[table]];
+  if (!row?.id || !m?.has(row.id)) return;
+  m.set(row.id, table === 'decks' ? { tags: [], ...row } : row);
+  toast(table === 'cards' ? 'Esta pregunta se cambió también en otro dispositivo: se queda lo más reciente' : 'Esto se cambió también en otro dispositivo: se queda lo más reciente');
+  if (!busy()) render();
+});
 addEventListener('online', () => { netState(); retrySync(); });
 addEventListener('offline', netState);
 setInterval(() => { if (S.pending || S.fromCache) retrySync(); }, 30e3);

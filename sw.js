@@ -1,7 +1,7 @@
 // Service worker: guarda la app para que abra rÃ¡pido y sin conexiÃ³n.
 // Cuando cambies cualquier archivo de la app, sube el nÃºmero de versiÃ³n
 // para que los mÃ³viles descarguen la versiÃ³n nueva.
-const VERSION = 'flaski-v253';
+const VERSION = 'flaski-v254';
 const STROKES = 'flaski-strokes-v1';
 const FONTS = 'flaski-fonts-v1';
 const JA = 'flaski-ja-v1';      // datos de japonÃ©s (data/ja/): se guardan la primera vez que se piden
@@ -38,6 +38,7 @@ const SHELL = [
   './js/vendor/hanzi-writer.min.js',
   './js/vendor/supabase.js',
   './js/outbox.js',
+  './js/sync.js',
   './js/snapshot.js',
   './js/notes.js',
   './js/pages.js', './js/mapa.js', './js/entender.js',

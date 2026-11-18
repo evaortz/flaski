@@ -63,6 +63,11 @@ export const offline = impl.offline || null;   // cola de cambios pendientes (so
 export const imageStore = impl.imageStore || null;
 export const social = impl.social || null;         // amigos (solo con cuenta)
 export const push = impl.push || null;             // recordatorio diario con notificaciones (solo con cuenta)
+// Sincronizar (solo con cuenta): lo cambiado desde la última vez, qué tiene ya la base de datos y de dónde sacar la
+// fila entera al cambiarla sin conexión
+export const loadChanges = impl.loadChanges || null;
+export const syncCaps = impl.caps || { v13: false };
+export const setLookup = impl.setLookup || (() => {});
 
 export function newId() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
