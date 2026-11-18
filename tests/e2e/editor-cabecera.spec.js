@@ -44,7 +44,7 @@ test('la cabecera: volver, «…» y «Estudiar · N» como única acción princ
   await expect(page.locator('.pg-mode [aria-pressed="true"]')).toHaveText('Escribir');
   // El primer bloque, justo debajo del título y el selector
   const first = await page.locator('#pgBlocks .nb').first().boundingBox();
-  expect(first.y).toBeLessThan(260);
+  expect(first.y).toBeLessThan(320);   // (antes, a unos 700 px; ahora con el título, el selector y el aviso de preguntas posibles)
 
   await cloze(page, 'Cuando la inflación', 'BCE');
   await cloze(page, 'Paso 1 de', 'crédito');
@@ -79,7 +79,7 @@ test('el «…»: Este apunte, Preguntas y Más; Detalles guarda la lista y la c
   await expect(page.locator('#findQ, .find-bar input').first()).toBeFocused();
   await page.keyboard.press('Escape');
   await pageMenu(page, 'page-toc');
-  await expect(page.locator('#pgToc [data-toc]')).toHaveText(['Por qué suben los tipos', 'La cadena', 'Instrumentos']);
+  await expect(page.locator('#sheetBody .toc-row')).toHaveText(['Por qué suben los tipos', 'La cadena', 'Instrumentos']);
 });
 
 test('modo Leer: solo el texto, tocarlo no abre el teclado, el lápiz pasa a Escribir y el apunte lo recuerda', async ({ page, seed }) => {
@@ -126,7 +126,9 @@ test('al bajar, la barra dice en qué apartado estás y al tocarla se abre el í
   await expect(where.locator('b')).toHaveText('La cadena');
   await expect(page.locator('.pg-mode')).not.toBeInViewport();               // el selector se va al bajar
   await where.click();
-  await expect(page.locator('#pgToc.pop [data-toc]')).toHaveCount(3);
-  await page.locator('#pgToc [data-toc]', { hasText: 'Instrumentos' }).click();
+  await expect(page.locator('#sheetBody .toc-row')).toHaveCount(3);
+  await expect(page.locator('#sheetBody .toc-row.is-cur')).toHaveText('La cadena');   // el actual, marcado
+  await expect(page.locator('#sheetBody .toc-now')).toHaveText('Estás en «La cadena»');
+  await page.locator('#sheetBody [data-toc]', { hasText: 'Instrumentos' }).click();
   await expect(where.locator('b')).toHaveText('Instrumentos');
 });

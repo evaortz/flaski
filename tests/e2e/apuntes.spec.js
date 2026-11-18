@@ -434,9 +434,8 @@ test('icono, descargar en Markdown y acceso a los apuntes desde el mazo', async 
   await openPage(page, 'Revolución');
   await pageMenu(page, 'page-details');
   await page.locator('#sheetBody [data-act="page-icon"]').click();
-  await page.locator('[data-act="toggle-emoji"]').first().click();
-  await page.locator('#emojiPanel [data-emoji]').first().click();
-  await page.locator('[data-act="save-page-icon"]').click();
+  await page.locator('#sheetBody [data-page-emoji="📘"]').click();           // un toque y queda puesto (sin «Guardar»)
+  await expect(page.locator('#sheetBody .pg-dicon')).toHaveText('📘');      // y vuelve a Detalles
   await page.locator('#sheetBody [data-act="close-sheet"]').click();
   await expect(page.locator('.pg-titlerow .pg-icon')).toBeVisible();   // junto al título
 

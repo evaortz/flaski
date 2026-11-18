@@ -23,7 +23,7 @@ import { getType, typeIn, cardModel, sayOrWarn, exitTarget, testVoices, pickMatc
 import { plural, crumbs, renderDeck, importFile, addAnki, download, exportDeck, deckMenu, closeDeckMenu, fromNoteSheet, linkNoteSheet, linkPage } from './pantallas/mazos.js';
 import { renderLibrary, createMenuHTML, importMenuHTML } from './pantallas/biblioteca.js';
 import { renderExplore, exploreClick, openPublicPreview, openBuiltinPreview, previewImport, pasteSheet, loadAiGuide, copyText, copyAiGuide, addPreview, dropPreviewTags } from './pantallas/explorar.js';
-import { blockCardMore, clozeNow, toggleFmtPanel, changeType, kbTool, kbCard, quickJust, toggleConvert, openAllBlocks, pickConvert, filterAllBlocks, growTitle, fitCrumbs, commitBlockEl, pageMenu, pageDetails, pageWhere, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
+import { startType, startPaste, togglePick, pageIconSheet, filterPageIcon, setPageIcon, pageUntag, openTocSheet, blockCardMore, clozeNow, toggleFmtPanel, changeType, kbTool, kbCard, quickJust, toggleConvert, openAllBlocks, pickConvert, filterAllBlocks, growTitle, fitCrumbs, commitBlockEl, pageMenu, pageDetails, pageWhere, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
 import { placeTblHandles, openTblMenu, closeTblMenu, tableEd, saveGrid, tableAction, tableKey } from './pantallas/apuntes-tablas.js';
 import { notesHelpSheet, showHelpTab } from './pantallas/apuntes-ayuda.js';
 import { aiCardsSheet, aiCopyOpts, previewCardsForPage, previewPastedPage, aiImport } from './pantallas/apuntes-ia.js';
@@ -152,6 +152,8 @@ document.addEventListener('click', async e => {
     if (eb && td && !getSelection()?.toString().trim()) return editBlock(eb.dataset.editBlock, { r: td.tagName === 'TH' ? 'h' : td.parentElement.rowIndex - 1, c: td.cellIndex });
     // Un enlace en un bloque que no se está editando se abre (no pasa a edición)
     if (eb && e.target.closest('a[href]')) return;
+    // «Seleccionar» varios bloques: tocar uno lo marca o lo desmarca
+    if (S.bselMode && e.target.closest('#pgBlocks .nb') && !e.target.closest('.nb-grip')) return togglePick(e.target.closest('#pgBlocks .nb').dataset.block);
     // Revisando las preguntas posibles: tocar lo subrayado enseña su tarjeta (y no se edita nada)
     if (S.sugRev && e.target.closest('#pgBlocks')) return sugTap(e.clientX, e.clientY);
     // En Leer, tocar un título con preguntas enseña las de su apartado
@@ -173,6 +175,8 @@ document.addEventListener('click', async e => {
   if (ds.nav) { S.session = null; return go(ds.nav, ds.nav === 'deck' ? {} : { cardQuery: '' }); }
   if (ds.nfmt) return formatSelection(ds.nfmt, ds.color);
   if (ds.convert) return pickConvert(ds.convert);
+  if (ds.pageEmoji) return setPageIcon(ds.pageEmoji);
+  if (ds.toc && b.closest('#sheetBody')) { closeSheet(); return gotoBlock(ds.toc); }
   if (ds.bop) return blockAction(ds.bop);
   if (ds.helpTab) return showHelpTab(ds.helpTab);
   if (ds.export) return exportPage(ds.export);
@@ -598,16 +602,17 @@ document.addEventListener('click', async e => {
       p.tags = [...document.querySelectorAll('input[name="f-tag"]:checked')].map(i => i.value);
       savePageSoon(p); renderPage(); return pageDetails();
     }
-    case 'page-icon': return openSheet(`<h2>Icono del apunte</h2>${iconPicker(curPage()?.icon)}
-      <div class="btnrow"><span class="spacer"></span><button class="ghost" data-act="page-details">Cancelar</button><button class="primary" data-act="save-page-icon">Guardar</button></div>`);
+    case 'page-icon': return pageIconSheet();
+    case 'page-icon-clear': return setPageIcon('');
+    case 'page-untag': return pageUntag(ds.tag);
     case 'save-page-icon': { const p = curPage(); p.icon = readIcon(); savePageSoon(p); renderPage(); return pageDetails(); }
     case 'page-menu': return pageMenu();
     case 'page-details': return pageDetails();
     case 'page-map': closeSheet(); setMapView(`page:${S.pageId}`, true); return renderPage();
-    case 'page-toc': closeSheet(); S.tocOpen = true; return updateToc();
+    case 'page-toc': return openTocSheet();
     case 'page-find': closeSheet(); return openFind();
     // Al bajar, el apartado de la barra de arriba abre el índice (sin apartados, sube al principio)
-    case 'pg-where': if ($('.pg-where')?.classList.contains('no-toc')) return scrollTo({ top: 0, behavior: 'smooth' }); S.tocOpen = !S.tocOpen; return updateToc();
+    case 'pg-where': if ($('.pg-where')?.classList.contains('no-toc')) return scrollTo({ top: 0, behavior: 'smooth' }); return openTocSheet();
     case 'page-md': {
       const p = curPage();
       const slug = pageTitle(p).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'apunte';
@@ -635,7 +640,7 @@ document.addEventListener('click', async e => {
     case 'find-rep': S.find.rep = !S.find.rep; return openFind(S.find.rep);
     case 'find-one': return replaceFind(false);
     case 'find-all': return replaceFind(true);
-    case 'toc': S.tocOpen = !S.tocOpen; return updateToc();
+    case 'toc': return openTocSheet();
     case 'bsel-ops': return openOps(selIds()[0], b);
     case 'bsel-dup': return blockAction('dup');
     case 'bsel-del': return blockAction('del');
@@ -699,6 +704,8 @@ document.addEventListener('click', async e => {
     case 'kb-type': if (quickJust()) return; tipDone(); return toggleConvert();
     case 'kb-outdent': case 'kb-indent': case 'kb-row': case 'kb-col': case 'kb-tab': return kbTool(ds.act);
     case 'kb-card': return kbCard();
+    case 'start-type': return startType(ds.type);
+    case 'start-paste': return startPaste();
     case 'sug-review': return startSugReview();
     case 'sug-done': return endSugReview();
     case 'sug-prev': return showSug(S.sugRev.i - 1);
@@ -921,6 +928,7 @@ document.addEventListener('input', e => {
   if (e.target.dataset?.p2) return planAction(e.target, 'input');
   if (e.target.id === 'f-newtag') return filterTagPicker();
   if (e.target.id === 'abSearch') return filterAllBlocks(e.target.value);
+  if (e.target.id === 'piSearch') return filterPageIcon(e.target.value);
   if (e.target.id === 'exText' && S.session?.st?.ex) { S.session.st.ex.text = e.target.value; return; }
   if (e.target.id === 'typeSearch' && S.pick) { S.pick.q = e.target.value; return drawTypePicker(); }
   if (e.target.matches?.('.tc')) { histRecord('type'); autoGrow(e.target); placeTblHandles(e.target.parentElement); return saveGrid(e.target.closest('[data-table-ed]').dataset.tableEd); }

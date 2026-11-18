@@ -10,6 +10,7 @@ import { htmlToBlocks } from '../paste.js';
 import { writeZip, safeName, pageImageIds, markdownWithImages, pageToHTML, pageToDocx, docxToHTML, csvToBlocks, markdownToPage, plainTextToPage, boldLabels, titleFromFile, markdownImageRefs } from '../notesio.js';
 import { readZip } from '../zip.js';
 import { BLOCK_MENU, NO_TEXT, olNumbers, newBlock, blockId, hiddenIds, unitOf, moveBlocks, canIndent, INDENTABLE, MAX_INDENT, findAll, backlinks, renameLinks, sameTitle, imageBlock, textToBlocks, splitBlock, mergeBlocks, clozeFrom, pageTitle, parseTable, isTableText, tableToMarkdown, cardsStatus, sectionIds, STATUS, pageToMarkdown } from '../pages.js';
+import { searchEmoji, recentEmoji, useEmoji, STUDY_EMOJI } from '../emoji-picker.js';
 import { $, main, S, esc, imgHTML, fmt, plain, cardList, toast, toastAction, fail, tagChips, algo } from '../comun.js';
 import { saveSnapSoon } from './cuenta.js';
 import { deckLang, todayQueue, getType } from './estudio.js';
@@ -171,6 +172,7 @@ export function renderPage() {
   const scope = `page:${p.id}`, withMap = total > 1 && hasMap(scope);
   if (!withMap && mapOn(scope)) S.mapView = null;
   const rv = rvOn(p), read = readOn(p), mapped = !rv && withMap && mapOn(scope);
+  const empty = isEmptyPage(p) && !rv && !read;
   // Una sola acción principal arriba: estudiar lo que toca de este apunte (o volver a la tanda, si se vino de ella)
   const pend = total ? pendingIn(scope) : 0;
   const study = S.session ? '<button type="button" class="primary small-btn pg-study" data-act="back-study">Volver al estudio</button>'
@@ -188,7 +190,7 @@ export function renderPage() {
       ${study}</div>
     <div class="pg-head">
       <div class="pg-titlerow">${p.icon ? `<span class="pg-icon" aria-hidden="true">${esc(p.icon)}</span>` : ''}
-      <textarea id="pgTitle" class="pg-title" rows="1" maxlength="120" placeholder="Sin título" aria-label="Título" enterkeyhint="done" ${read || rv ? 'readonly' : ''}>${esc(p.title || '')}</textarea></div>
+      <textarea id="pgTitle" class="pg-title" rows="1" maxlength="120" placeholder="Título del apunte" aria-label="Título" enterkeyhint="done" ${read || rv ? 'readonly' : ''}>${esc(p.title || '')}</textarea></div>
       <div class="pg-moderow">${modeSeg(p)}<span class="spacer"></span><button type="button" class="pg-tocbtn" data-act="toc" aria-label="Índice" title="Índice del apunte" aria-haspopup="true" hidden>${icon('list', { size: 18 })}</button></div>
     </div>
     <p id="pgSugNote" class="pg-sugnote" hidden></p>
@@ -197,7 +199,13 @@ export function renderPage() {
     <div class="pg-body${rv ? ' is-review' : ''}${read ? ' is-read' : ''}"><div class="pg-blocks" id="pgBlocks" ${mapped ? 'hidden' : ''}>${blocksHTML(p, cards)}</div>
     ${rv ? '<aside class="rv-panel" id="rvPanel" aria-label="Repasando"></aside>' : ''}</div>
     ${rv ? '<div class="rv-foot" id="rvFoot"></div>' : ''}
-    <div class="pg-adds" ${mapped || rv || read ? 'hidden' : ''}><button type="button" class="pg-add" data-act="block-menu" aria-haspopup="listbox">${icon('plus', { size: 15 })} Bloque</button><span class="muted small pg-slash">o escribe <kbd>/</kbd> en una línea vacía</span></div>
+    ${empty ? `<div class="pg-start" id="pgStart"><p class="pg-start-h">Para empezar</p><div class="pg-start-row">
+      <button type="button" class="pg-chip" data-act="start-type" data-type="h1">${icon('heading-1', { size: 16 })} Título</button>
+      <button type="button" class="pg-chip" data-act="start-type" data-type="li">${icon('list', { size: 16 })} Lista</button>
+      <button type="button" class="pg-chip" data-act="import-into-page">${icon('upload', { size: 16 })} Importar</button>
+      <button type="button" class="pg-chip" data-act="start-paste">${icon('clipboard', { size: 16 })} Pegar texto</button></div>
+      <p class="muted small">O escribe <kbd>/</kbd> para elegir cualquier bloque</p></div>` : ''}
+    <div class="pg-adds${empty ? ' is-empty' : ''}" ${mapped || rv || read ? 'hidden' : ''}><button type="button" class="pg-add" data-act="block-menu" aria-haspopup="listbox">${icon('plus', { size: 15 })} Bloque</button><span class="muted small pg-slash">o escribe <kbd>/</kbd> en una línea vacía</span></div>
     ${read && !mapped ? `<button type="button" class="pg-pencil" data-act="pg-mode" data-mode="write" aria-label="Escribir" title="Escribir">${icon('pencil', { size: 20 })}</button>` : ''}
     <section id="pgLinks" class="pg-links" aria-label="Apuntes que enlazan a este"></section>
     <nav id="pgToc" class="pg-toc" aria-label="Índice del apunte" hidden></nav>
@@ -212,6 +220,29 @@ export function renderPage() {
   afterBlocksDrawn();
   drawReview();
   pageWhere();
+  if (empty) { const t = $('#pgBlocks .nb-text'); if (t) t.dataset.ph = 'Escribe aquí'; }
+}
+// Un apunte recién creado: un solo párrafo vacío
+const isEmptyPage = p => p.blocks.length === 1 && p.blocks[0].type === 'p' && !p.blocks[0].text.trim();
+// Los atajos para empezar un apunte vacío
+export function startType(type) {
+  const p = curPage(), b = p?.blocks[0];
+  if (!b) return;
+  $('#pgStart')?.remove();
+  $('.pg-adds')?.removeAttribute('hidden');
+  retypeBlock(b, type);
+}
+export async function startPaste() {
+  const p = curPage();
+  if (!p) return;
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch { t = ''; }
+  if (!t.trim()) { editBlock(p.blocks[0].id); return toast('Pega aquí el texto: mantén pulsado y elige «Pegar»'); }
+  histRecord();
+  p.blocks = textToBlocks(t);
+  if (!p.blocks.length) p.blocks.push(newBlock());
+  savePageSoon(p);
+  renderPage();
 }
 /* ---------- Con texto seleccionado: la barra azul y el panel de formato ---------- */
 // El último color de texto usado (la «A» de la barra lo pone de un toque)
@@ -336,19 +367,84 @@ export function pageMenu() {
       ${row('data-act="ask-delete-page"', 'trash-2', 'Borrar apunte', '', ' danger')}
     </ul></div>`);
 }
-// Detalles del apunte: dónde van sus preguntas, carpeta, etiquetas e icono (se guarda al cambiar)
+// Detalles del apunte: el icono, dónde van sus preguntas, carpeta y etiquetas (se guarda al cambiar, sin «Guardar»)
 export function pageDetails() {
   const p = curPage();
   if (!p) return;
   const prop = (ic, label, value, forId = '') => `<div class="prop"><${forId ? `label for="${forId}"` : 'span'} class="prop-k">${icon(ic, { size: 16 })} ${label}</${forId ? 'label' : 'span'}><div class="prop-v">${value}</div></div>`;
+  const tags = (p.tags || []).map(id => S.tags.get(id)).filter(Boolean);
   openSheet(`<h2>Detalles</h2>
+    <div class="dt-icon"><button type="button" class="pg-dicon" data-act="page-icon" aria-label="${p.icon ? 'Cambiar el icono' : 'Añadir icono'}">${p.icon ? esc(p.icon) : icon('smile-plus', { size: 22 })}</button>
+      <span class="muted small">${p.icon ? 'Toca para cambiar el icono' : 'Toca para ponerle un icono'}</span></div>
     <div class="pg-props">
-      ${prop('smile-plus', 'Icono', `<button type="button" class="pg-dicon" data-act="page-icon" aria-label="${p.icon ? 'Cambiar el icono' : 'Añadir icono'}">${p.icon ? esc(p.icon) : icon('smile-plus', { size: 20 })}</button>`)}
       ${prop('layers', 'Las preguntas van a', `<select id="pgDeck" class="prop-select" aria-label="Lista donde van las preguntas de este apunte"><option value="">Sin lista</option>${deckOptions(p.deck_id)}</select>`, 'pgDeck')}
       ${prop('folder', 'Carpeta', folderSelect('pgFolder', pageFolder(p) || '', null, 'Sin carpeta').replace('<select ', '<select class="prop-select" aria-label="Carpeta" '), 'pgFolder')}
-      ${prop('tag', 'Etiquetas', `${tagChips(p.tags || [])}<button type="button" class="link prop-add" data-act="page-tags">${(p.tags || []).length ? 'Editar' : 'Añadir'}</button>`)}
+      ${prop('tag', 'Etiquetas', `<span class="dt-tags">${tags.map(t => `<span class="dt-tag">${esc(t.name)}<button type="button" data-act="page-untag" data-tag="${t.id}" aria-label="Quitar ${esc(t.name)}">${icon('x', { size: 13 })}</button></span>`).join('')}<button type="button" class="link prop-add" data-act="page-tags">＋ Añadir</button></span>`)}
     </div>
     <div class="btnrow"><span class="spacer"></span><button type="button" class="ghost" data-act="close-sheet">Hecho</button></div>`);
+}
+export function pageUntag(id) {
+  const p = curPage();
+  if (!p) return;
+  p.tags = (p.tags || []).filter(x => x !== id);
+  savePageSoon(p);
+  pageDetails();
+}
+// El icono: un toque en un emoji y queda puesto (buscador, «Para estudiar» y los recientes)
+export function pageIconSheet() {
+  const p = curPage();
+  if (!p) return;
+  const grid = list => `<div class="pi-grid">${list.map(e => `<button type="button" class="pi-e" data-page-emoji="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join('')}</div>`;
+  const rec = recentEmoji().slice(0, 16);
+  openSheet(`<h2>Icono del apunte</h2>
+    <input type="search" id="piSearch" class="pi-search" placeholder="Busca un emoji: libro, química, mapa…" aria-label="Buscar un emoji" autocomplete="off">
+    <div id="piList"><p class="pi-h">Para estudiar</p>${grid(STUDY_EMOJI)}${rec.length ? `<p class="pi-h">Recientes</p>${grid(rec)}` : ''}</div>
+    <div class="btnrow">${p.icon ? '<button type="button" class="link danger" data-act="page-icon-clear">Quitar icono</button>' : ''}<span class="spacer"></span><button type="button" class="ghost" data-act="page-details">Volver</button></div>`);
+}
+let piTimer = 0;
+export function filterPageIcon(q) {
+  clearTimeout(piTimer);
+  piTimer = setTimeout(async () => {
+    const el = $('#piList');
+    if (!el) return;
+    if (!q.trim()) return pageIconSheet();
+    const hits = await searchEmoji(q);
+    el.innerHTML = hits.length ? `<div class="pi-grid">${hits.map(e => `<button type="button" class="pi-e" data-page-emoji="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : '<p class="muted pi-none">No hay ningún emoji con ese nombre</p>';
+  }, 120);
+}
+export function setPageIcon(e) {
+  const p = curPage();
+  if (!p) return;
+  p.icon = e || '';
+  if (e) useEmoji(e);
+  savePageSoon(p);
+  renderPage();
+  pageDetails();
+}
+// El apartado en el que estás (el último título que ya ha pasado por debajo de la barra de arriba)
+function currentHead(p = curPage()) {
+  const top = $('#pgTop');
+  if (!p || !top) return null;
+  const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+  const limit = atEnd ? innerHeight * 0.75 : top.getBoundingClientRect().bottom + 60;   // (el índice deja el apartado a 90 px de arriba)
+  let cur = null;
+  for (const h of pageHeads(p)) {
+    const el = document.querySelector(`#pgBlocks [data-block="${h.id}"]`);
+    if (el && !el.classList.contains('is-folded') && el.getBoundingClientRect().top < limit) cur = h;
+  }
+  return cur;
+}
+export function openTocSheet() {
+  const p = curPage();
+  if (!p) return;
+  const heads = pageHeads(p), cur = currentHead(p), min = Math.min(...heads.map(h => +h.type[1]));
+  const cards = pageCards(p.id);
+  openSheet(`<h2>Índice</h2>${cur ? `<p class="muted small toc-now">Estás en «${esc(toPlain(cur.text))}»</p>` : ''}
+    <div class="toc-sheet">${heads.map(h => {
+      const n = sectionIds(p.blocks, h.id).reduce((s, id) => s + (cards.get(id)?.length || 0), 0);
+      const st = n ? statusOf(sectionIds(p.blocks, h.id).flatMap(id => cards.get(id) || [])) : '';
+      return `<button type="button" class="toc-row${h === cur ? ' is-cur' : ''}" data-toc="${h.id}" style="--lvl:${+h.type[1] - min}"${h === cur ? ' aria-current="true"' : ''}><span>${esc(toPlain(h.text))}</span>${n ? `<span class="nb-cards st-${st}" aria-label="${plural(n, 'pregunta', 'preguntas')}"><i aria-hidden="true"></i>${n}</span>` : ''}</button>`;
+    }).join('')}</div>`);
 }
 // Al bajar, la barra de arriba dice en qué apartado estás; al tocarla se abre el índice
 let whereTick = 0;
@@ -360,13 +456,7 @@ export function pageWhere() {
   w.hidden = !past;
   if (!past) return;
   // (abajo del todo, el último apartado que se ve: el del final no siempre llega a subir hasta la barra)
-  const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-  const p = curPage(), limit = atEnd ? innerHeight * 0.75 : top.getBoundingClientRect().bottom + 60;   // (el índice deja el apartado a 90 px de arriba)
-  let cur = null;
-  for (const h of pageHeads(p)) {
-    const el = document.querySelector(`#pgBlocks [data-block="${h.id}"]`);
-    if (el && !el.classList.contains('is-folded') && el.getBoundingClientRect().top < limit) cur = h;
-  }
+  const p = curPage(), cur = currentHead(p);
   const sec = cur ? toPlain(cur.text) : '';
   w.querySelector('b').textContent = sec || pageTitle(p);
   w.querySelector('small').hidden = !sec;
@@ -615,19 +705,43 @@ export function setBlockSel(ids, anchor = ids[0], head = ids[ids.length - 1]) {
   paintBlockSel();
 }
 function paintBlockSel() {
-  document.querySelectorAll('#pgBlocks .nb').forEach(el => el.classList.toggle('is-sel', !!S.bsel?.ids.has(el.dataset.block)));
+  const picking = !!S.bselMode;
+  document.body.classList.toggle('pg-selecting', picking);
+  document.querySelectorAll('#pgBlocks .nb').forEach(el => {
+    const on = !!S.bsel?.ids.has(el.dataset.block);
+    el.classList.toggle('is-sel', on);
+    let box = el.querySelector(':scope > .nb-pick');
+    if (picking && !box) { el.insertAdjacentHTML('afterbegin', '<span class="nb-pick" aria-hidden="true"></span>'); box = el.querySelector(':scope > .nb-pick'); }
+    if (!picking) box?.remove();
+    else box.innerHTML = on ? icon('check', { size: 14 }) : '';
+  });
   const bar = $('#blkBar');
   if (!bar) return;
-  // La barra, con varios bloques (con uno solo, basta su asa o el teclado)
-  bar.hidden = !S.bsel || S.bsel.ids.size < 2;
+  // La barra, con varios bloques o al elegir con «Seleccionar» (con uno solo, basta su asa o el teclado)
+  bar.hidden = !picking && (!S.bsel || S.bsel.ids.size < 2);
   if (bar.hidden) return;
-  bar.innerHTML = `<span class="blk-count">${plural(S.bsel.ids.size, 'bloque', 'bloques')}</span>
-    <button type="button" class="ghost small-btn" data-act="bsel-ops" aria-haspopup="true">Convertir y más</button>
-    <button type="button" class="ghost small-btn" data-act="bsel-dup" title="Duplicar (Ctrl+D)">${icon('copy', { size: 15 })} <span>Duplicar</span></button>
-    <button type="button" class="ghost small-btn danger" data-act="bsel-del" title="Borrar (Supr)">${icon('trash-2', { size: 15 })} <span>Borrar</span></button>
-    <button type="button" class="iconbtn" data-act="bsel-clear" aria-label="Quitar la selección" title="Quitar la selección (Esc)">${icon('x', { size: 16 })}</button>`;
+  const n = S.bsel?.ids.size || 0;
+  bar.innerHTML = `<button type="button" class="iconbtn bs-x" data-act="bsel-clear" aria-label="Quitar la selección" title="Quitar la selección (Esc)">${icon('x', { size: 18 })}</button>
+    <span class="blk-count">${plural(n, 'bloque', 'bloques')}</span><span class="spacer"></span>
+    <button type="button" class="bs-conv" data-act="bsel-ops" aria-haspopup="true" ${n ? '' : 'disabled'}>Convertir</button>
+    <button type="button" class="iconbtn" data-act="bsel-dup" aria-label="Duplicar" title="Duplicar (Ctrl+D)" ${n ? '' : 'disabled'}>${icon('copy', { size: 18 })}</button>
+    <button type="button" class="iconbtn" data-act="bsel-del" aria-label="Borrar" title="Borrar (Supr)" ${n ? '' : 'disabled'}>${icon('trash-2', { size: 18 })}</button>`;
 }
-export function clearBlockSel() { if (S.bsel) { S.bsel = null; paintBlockSel(); } closeOps(); }
+// «Seleccionar» (desde el asa): cada bloque lleva una casilla y tocarlo lo marca o lo desmarca
+export function startPicking(id) {
+  closeOps();
+  document.querySelector('[data-block-input]')?.blur();
+  S.bselMode = true;
+  setBlockSel(id ? [id] : []);
+}
+export function togglePick(id) {
+  const ids = new Set(S.bsel?.ids || []);
+  if (ids.has(id)) ids.delete(id); else ids.add(id);
+  const list = visibleIds().filter(x => ids.has(x));
+  S.bsel = { pageId: S.pageId, ids: new Set(list), anchor: list[0], head: list.at(-1) };
+  paintBlockSel();
+}
+export function clearBlockSel() { if (S.bsel || S.bselMode) { S.bsel = null; S.bselMode = false; paintBlockSel(); } closeOps(); }
 // Acciones sobre los bloques seleccionados (o sobre los de la lista «ids»)
 export function blockAction(op, ids = selIds()) {
   const p = curPage();
@@ -635,11 +749,12 @@ export function blockAction(op, ids = selIds()) {
   const open = document.querySelector('[data-block-input]');
   if (open) commitBlockEl(open);
   closeOps();
-  if (op === 'del') { const near = deleteBlocks(ids); S.bsel = null; redrawBlocks(); toast(ids.length > 1 ? `${plural(ids.length, 'bloque borrado', 'bloques borrados')} · Ctrl+Z para deshacer` : 'Bloque borrado · Ctrl+Z para deshacer'); return near; }
+  if (op === 'del') { const near = deleteBlocks(ids); S.bsel = null; S.bselMode = false; redrawBlocks(); toast(ids.length > 1 ? `${plural(ids.length, 'bloque borrado', 'bloques borrados')} · Ctrl+Z para deshacer` : 'Bloque borrado · Ctrl+Z para deshacer'); return near; }
   if (op === 'dup') { const c = duplicateBlocks(ids); redrawBlocks(); setBlockSel(c.map(x => x.id)); return; }
   if (op === 'up' || op === 'down') { if (moveSel(ids, op === 'up' ? -1 : 1)) { redrawBlocks(); document.querySelector(`[data-block="${ids[0]}"]`)?.scrollIntoView({ block: 'nearest' }); } return; }
   if (op === 'indent' || op === 'outdent') { if (indentBlocks(ids, op === 'indent' ? 1 : -1)) redrawBlocks(); return; }
   if (op === 'fold') { toggleFold(ids[0]); return; }
+  if (op === 'select') return startPicking(ids[0]);
   if (op.startsWith('to:')) { convertBlocks(ids, op.slice(3)); redrawBlocks(); }
 }
 // Copiar o cortar bloques: en Markdown y con formato (al pegarlos en los apuntes vuelven a ser los mismos bloques)
@@ -789,6 +904,7 @@ export function openOps(id, anchor) {
   const item = (op, ic, label, key = '', cls = '') => `<button type="button" role="menuitem" class="blk-item${cls}" data-bop="${op}"><span class="blk-glyph" aria-hidden="true">${ic}</span><span class="blk-txt"><b>${label}</b></span>${key ? `<kbd>${key}</kbd>` : ''}</button>`;
   const heads = blocks.length === 1 && ['h1', 'h2', 'h3'].includes(one) && sectionIds(p.blocks, ids[0]).length > 1;
   el.innerHTML = `${canConv ? `<p class="ops-h">Convertir en</p><div class="ops-types">${CONVERT.map(t => { const m = BLOCK_MENU.find(x => x.type === t); return `<button type="button" role="menuitemradio" aria-checked="${one === t}" class="ops-type" data-bop="to:${t}" title="${esc(m.label)}"><span aria-hidden="true">${glyph(t)}</span><small>${esc(m.label)}</small></button>`; }).join('')}</div><div class="ops-sep"></div>` : ''}
+    ${S.bselMode ? '' : item('select', icon('square-check', { size: 15 }), 'Seleccionar', '')}
     ${item('dup', icon('copy', { size: 15 }), 'Duplicar', 'Ctrl+D')}
     ${item('up', icon('arrow-up', { size: 15 }), 'Mover arriba', 'Alt+↑')}
     ${item('down', icon('arrow-down', { size: 15 }), 'Mover abajo', 'Alt+↓')}
@@ -809,7 +925,7 @@ document.addEventListener('pointerdown', e => { if (S.tocOpen && !e.target.close
 document.addEventListener('pointerdown', e => {
   if (S.view !== 'page' || e.target.closest?.('#blkOps, #blkBar, .nb-grip')) return;
   closeOps();
-  if (S.bsel && !e.shiftKey) clearBlockSel();
+  if (S.bsel && !e.shiftKey && !S.bselMode) clearBlockSel();   // (eligiendo con «Seleccionar», tocar marca o desmarca)
 });
 
 /* ---------- Buscar y reemplazar en el apunte (Ctrl+F) ---------- */
@@ -826,14 +942,14 @@ export function openFind(withReplace = false) {
     bar.id = 'findBar'; bar.className = 'find-bar'; bar.setAttribute('role', 'search');
     $('.pg-top').after(bar);
   }
-  bar.innerHTML = `<div class="find-row">${icon('search', { size: 16 })}<input id="findQ" type="text" placeholder="Buscar en el apunte" aria-label="Buscar en el apunte" value="${esc(S.find.q)}" autocomplete="off">
+  bar.innerHTML = `<div class="find-row"><input id="findQ" type="search" placeholder="Buscar en el apunte" aria-label="Buscar en el apunte" value="${esc(S.find.q)}" autocomplete="off" enterkeyhint="search">
       <span id="findCount" class="find-count muted small" aria-live="polite"></span>
-      <button type="button" class="iconbtn" data-act="find-prev" aria-label="Anterior" title="Anterior (Mayús+Enter)">${icon('arrow-up', { size: 16 })}</button>
-      <button type="button" class="iconbtn" data-act="find-next" aria-label="Siguiente" title="Siguiente (Enter)">${icon('arrow-down', { size: 16 })}</button>
-      <button type="button" class="iconbtn" data-act="find-rep" aria-label="Reemplazar" aria-pressed="${S.find.rep}" title="Reemplazar (Ctrl+H)">${icon('arrow-up-down', { size: 16 })}</button>
-      <button type="button" class="iconbtn" data-act="find-close" aria-label="Cerrar la búsqueda" title="Cerrar (Esc)">${icon('x', { size: 16 })}</button></div>
-    <div class="find-row" ${S.find.rep ? '' : 'hidden'}><span class="find-pad" aria-hidden="true"></span><input id="findR" placeholder="Reemplazar por" aria-label="Reemplazar por" value="${esc(S.find.r)}" autocomplete="off">
-      <button type="button" class="ghost small-btn" data-act="find-one">Reemplazar</button><button type="button" class="ghost small-btn" data-act="find-all">Todos</button></div>`;
+      <button type="button" class="iconbtn" data-act="find-prev" aria-label="Anterior" title="Anterior (Mayús+Enter)">${icon('chevron-up', { size: 18 })}</button>
+      <button type="button" class="iconbtn" data-act="find-next" aria-label="Siguiente" title="Siguiente (Enter)">${icon('chevron-down', { size: 18 })}</button>
+      <button type="button" class="link find-x" data-act="find-close" title="Cerrar (Esc)">Cerrar</button></div>
+    <div class="find-row"><input id="findR" type="text" placeholder="Cambiar por…" aria-label="Cambiar por" value="${esc(S.find.r)}" autocomplete="off">
+      <button type="button" class="ghost small-btn" data-act="find-one">Cambiar</button><button type="button" class="ghost small-btn" data-act="find-all">Todos</button></div>`;
+  document.body.classList.add('pg-finding');
   bar.hidden = false;
   const inp = $(withReplace && S.find.q ? '#findR' : '#findQ');
   inp.focus(); inp.select();
@@ -843,6 +959,7 @@ export function closeFind() {
   if (S.find) S.find.open = false;
   const bar = $('#findBar');
   if (bar) bar.remove();
+  document.body.classList.remove('pg-finding');
   if (window.CSS?.highlights) { CSS.highlights.delete('find'); CSS.highlights.delete('find-cur'); }
 }
 // Dónde aparece lo buscado: rangos del texto que se ve (sin las marcas del Markdown)
@@ -1044,7 +1161,7 @@ document.addEventListener('change', e => {
 });
 // Un bloque pasa a editarse: su texto se cambia por un cuadro de texto
 export function editBlock(id, caret = null) {
-  if (readOn() || S.sugRev) return;   // en Leer, tocar el texto no abre el teclado
+  if (readOn() || S.sugRev || S.bselMode) return;   // en Leer, tocar el texto no abre el teclado
   if (NO_TEXT.includes(curPage()?.blocks.find(x => x.id === id)?.type)) return;
   if (revealBlock(id)) return editBlock(id, caret);   // dentro de un apartado plegado: se despliega
   if (S.bsel) clearBlockSel();
@@ -1062,7 +1179,7 @@ export function editBlockRaw(id, caret = null) {
   if (!b || !el) return;
   // En un párrafo vacío, a veces, un truco para que de lo que se escribe salgan tarjetas
   const tip = WRITE_TIPS[[...b.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % (WRITE_TIPS.length * 2)];
-  const ph = b.type === 'p' ? (tip && !b.text ? `Escribe algo · ${tip}` : BLOCK_PH + ' · / para más') : PH[b.type] || BLOCK_PH;
+  const ph = curPage() && isEmptyPage(curPage()) ? 'Escribe aquí' : b.type === 'p' ? (tip && !b.text ? `Escribe algo · ${tip}` : BLOCK_PH + ' · / para más') : PH[b.type] || BLOCK_PH;
   // Texto: el editor con formato (enseña el Markdown donde está el cursor). Código y tablas como texto: un cuadro de texto
   if (el.classList.contains('md')) {
     el.removeAttribute('data-edit-block');
@@ -1372,6 +1489,7 @@ document.addEventListener('keydown', e => {
 export function syncBlock(t, kind = 'cmd') {
   const p = curPage(), b = p?.blocks.find(x => x.id === t.dataset.blockInput);
   if (!b || b.text === t.value) return;
+  if (t.value.trim() && $('#pgStart')) { $('#pgStart').remove(); $('.pg-adds')?.removeAttribute('hidden'); }
   b.text = t.value;
   histRecord(kind);
   savePageSoon(p);

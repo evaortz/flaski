@@ -217,7 +217,9 @@ function drawReviewPanel() {
   if (foot) {
     foot.hidden = !!R.done;
     foot.innerHTML = R.done ? '' : (R.revealed ? `<p class="rv-ask">¿Cómo te ha salido «${esc(toPlain(it.text).replace(/[:：]\s*$/, ''))}»?</p>${grades}`
-      : `<button type="button" class="primary big rv-open" data-act="rv-reveal">Destapar</button><p class="rv-tip">Toca un hueco para destaparlo · lo que falles y no sea pregunta, te lo propongo al final</p>`) + quit;
+      : `<div class="rv-mini"><button type="button" class="iconbtn rv-quit" data-act="pg-mode" data-mode="write" aria-label="Salir de repasar" title="Salir de repasar">${icon('x', { size: 18 })}</button>
+          <span class="rv-mini-t"><span>Toca un hueco para destaparlo</span><span class="rv-mini-bar" aria-hidden="true"><i style="width:${Math.round(100 * done / Math.max(1, total))}%"></i></span></span>
+          <span class="rv-mini-n">${Math.min(done + 1, total)} de ${total}</span><button type="button" class="primary rv-open" data-act="rv-reveal">Destapar</button></div>`) + (R.revealed ? quit : '');
   }
   document.querySelector('.rv-float')?.remove();
   const cur = it && !R.done && R.revealed && document.querySelector(`.rv-gap[data-rv="${it.k}"]`);
