@@ -4,24 +4,29 @@ import { icon } from '../icons.js';
 import { folderPath, iconText } from '../org.js';
 import { readPdf, pdfToBlocks } from '../pdf.js';
 import { storeImage, imageType, newImageId, flushUploads, imageBlob } from '../media.js';
-import { toHTML, toLiveHTML, toPlain, toggleMark, marksAt, COLORS as TEXT_COLORS, COLOR_LABEL } from '../inline.js';
+import { toHTML, toLiveHTML, toPlain, toggleMark, marksAt, parse, nodesOf, COLORS as TEXT_COLORS, COLOR_LABEL } from '../inline.js';
 import { makeLive, liveSet, selOffsets, textOffset } from '../liveedit.js';
 import { htmlToBlocks } from '../paste.js';
 import { writeZip, safeName, pageImageIds, markdownWithImages, pageToHTML, pageToDocx, docxToHTML, csvToBlocks, markdownToPage, plainTextToPage, boldLabels, titleFromFile, markdownImageRefs } from '../notesio.js';
 import { readZip } from '../zip.js';
 import { BLOCK_MENU, NO_TEXT, olNumbers, newBlock, blockId, hiddenIds, unitOf, moveBlocks, canIndent, INDENTABLE, MAX_INDENT, findAll, backlinks, renameLinks, sameTitle, imageBlock, textToBlocks, splitBlock, mergeBlocks, clozeFrom, pageTitle, parseTable, isTableText, tableToMarkdown, cardsStatus, sectionIds, STATUS, pageToMarkdown, pageContent } from '../pages.js';
 import { mergePage, same } from '../sync.js';
+import { searchEmoji, recentEmoji, useEmoji, STUDY_EMOJI } from '../emoji-picker.js';
 import { $, main, S, esc, imgHTML, fmt, plain, cardList, toast, toastAction, fail, tagChips, algo } from '../comun.js';
 import { saveSnapSoon } from './cuenta.js';
-import { deckLang, todayQueue } from './estudio.js';
+import { deckLang, todayQueue, getType } from './estudio.js';
 import { hasMap, mapOn, mapSeg, mapHTML } from './mapa.js';
-import { qsBodyHTML, qsCreate, qsSkip, qsHide, qsFollow, rvOn, drawReview, modeSeg, reviewIntro } from './apuntes-repaso.js';
+import { qsBodyHTML, qsCreate, qsSkip, qsHide, qsFollow, rvOn, readOn, drawReview, modeSeg, reviewIntro } from './apuntes-repaso.js';
 import { plural, statusChip, download } from './mazos.js';
+import { fmtWhen } from '../srs.js';
 import { seg } from './perfil.js';
-import { openSheet, closeSheet, folderSelect, deckOptions, cardForm, autoGrow, pickImage, saveImage, imageIntoField, imageFile, occSetImage } from './editor.js';
+import { openSheet, closeSheet, folderSelect, deckOptions, cardForm, autoGrow, pickImage, saveImage, imageIntoField, imageFile, occSetImage, saveNote } from './editor.js';
 import { go } from '../app.js';
 
-import { TBL_EMPTY, placeTblHandles, tblAlign, editTable, commitTable, tablePaste } from './apuntes-tablas.js';
+import { TBL_EMPTY, placeTblHandles, tblAlign, editTable, commitTable, tablePaste, tableAction } from './apuntes-tablas.js';
+import { endSugReview } from './apuntes-revisar.js';
+import { questionSheet } from './apuntes-pregunta.js';
+import { drawKbBar, typingBlock, quickStart, quickMove, quickEnd, quickCancel, convertHTML, allBlocksHTML, kindOf, kindTile, KINDS, GROUPS } from './apuntes-barra.js';
 import { suggestFor, openSuggestions, scheduleSugMarks } from './sugerencias.js';
 import { sentences, plainText } from '../suggest.js';
 import { canRead } from './ja-leer.js';
@@ -131,40 +136,25 @@ const PH = { p: BLOCK_PH, h1: 'Título', h2: 'Subtítulo', h3: 'Título pequeño
 export const CALLOUT_ICONS = ['💡', '⚠️', '📌', '✅', '❗', '📝', '🔑', '🧠'];
 const delBtn = (id, what) => `<button type="button" class="iconbtn nb-del" data-del-block="${id}" aria-label="Quitar ${what}" title="Quitar ${what}">${icon('trash-2', { size: 15 })}</button>`;
 // Lo que hace falta saber de toda la página para pintar un bloque: los ocultos (plegados) y los números de las listas
-const blockCtx = (p = curPage()) => ({ hidden: hiddenIds(p?.blocks || []), nums: olNumbers(p?.blocks || []), bar: marginStatus(p) });
-// El estado que se pinta en el margen de cada bloque: el de su apartado (el título más cercano con preguntas)
-// o, fuera de un apartado con preguntas, el de las suyas
-const HEAD_LEVEL = { h1: 1, h2: 2, h3: 3 };
-function marginStatus(p) {
-  const out = new Map();
-  if (!p) return out;
-  const cards = pageCards(p.id), stack = [];
-  for (const b of p.blocks) {
-    const L = HEAD_LEVEL[b.type];
-    if (L) {
-      while (stack.length && stack[stack.length - 1].L >= L) stack.pop();
-      const ids = sectionIds(p.blocks, b.id);
-      stack.push({ L, st: statusOf(ids.flatMap(id => cards.get(id) || [])) });
-    }
-    const sec = stack.findLast(x => x.st);
-    out.set(b.id, sec ? sec.st : statusOf(cards.get(b.id) || []));
-  }
-  return out;
-}
+const blockCtx = (p = curPage()) => ({ hidden: hiddenIds(p?.blocks || []), nums: olNumbers(p?.blocks || []) });
 const blocksHTML = (p, cards = pageCards(p.id)) => { const ctx = blockCtx(p); return p.blocks.map(b => blockHTML(b, cards.get(b.id), ctx)).join(''); };
 // El asa de cada bloque: arrastrar para moverlo, clic para sus opciones
 const gripBtn = id => `<button type="button" class="nb-grip" data-grip="${id}" tabindex="-1" aria-label="Mover o más opciones" title="Arrastra para mover · clic para más opciones">${icon('grip-vertical', { size: 16 })}</button>`;
+// «● N»: las preguntas de un bloque (en un título, las de su apartado); el punto, del color del peor estado
+const cardsPill = (id, cards, sec) => {
+  const st = statusOf(cards), n = cards.length, what = sec ? 'de este apartado' : 'de esta parte';
+  return `<button type="button" class="nb-cards st-${st}" data-block-cards="${id}"${sec ? ' data-sec="1"' : ''} title="${esc(statusLabel(st))} · ${plural(n, 'pregunta', 'preguntas')} ${what}" aria-label="${plural(n, 'pregunta', 'preguntas')} ${what}: ${esc(statusLabel(st).toLowerCase())}"><i aria-hidden="true"></i>${n}</button>`;
+};
 export function blockHTML(b, cards = [], ctx = blockCtx()) {
   const cls = `${ctx.hidden.has(b.id) ? ' is-folded' : ''}${S.bsel?.ids.has(b.id) ? ' is-sel' : ''}${S.edit?.open && S.edit.side && S.edit.source?.block_id === b.id ? ' is-src' : ''}`;
   // En el margen, el estado de las preguntas de su apartado
-  const bar = ctx.bar?.get(b.id) ? `<span class="nb-bar st-${ctx.bar.get(b.id)}" aria-hidden="true"></span>` : '';
+  const bar = '';
   // Imagen: la imagen y debajo su pie (que se edita como un bloque de texto)
   if (b.type === 'img') {
     return `<figure class="nb nb-img${cls}" data-block="${b.id}">${bar}${gripBtn(b.id)}${imgHTML(b.src, esc(b.text))}${delBtn(b.id, 'la imagen')}
       <figcaption class="nb-text md" data-edit-block="${b.id}" data-ph="${PH.img}">${toLiveHTML(b.text)}</figcaption></figure>`;
   }
   if (b.type === 'hr') return `<div class="nb nb-hr${cls}" data-block="${b.id}">${bar}${gripBtn(b.id)}<hr>${delBtn(b.id, 'el separador')}</div>`;
-  const n = cards.length, st = statusOf(cards);
   // El texto se pinta igual que en el editor (con las marcas ocultas): al tocarlo, el cursor cae donde se ha tocado
   // Una línea «a >> b» que ya es pregunta se ve como «a → b»
   const qsb = qsBodyHTML(b, cards);
@@ -176,105 +166,69 @@ export function blockHTML(b, cards = [], ctx = blockCtx()) {
     : b.type === 'todo' ? `<button type="button" class="nb-check" role="checkbox" aria-checked="${!!b.checked}" aria-label="Hecho" data-todo="${b.id}">${icon('check', { size: 13 })}</button>`
     : b.type === 'callout' ? `<button type="button" class="nb-icon" data-callout-icon="${b.id}" aria-label="Cambiar el icono" title="Cambiar el icono">${esc(b.icon || '💡')}</button>` : '';
   // En los títulos: estudiar el apartado entero (el título y lo que cuelga de él)
-  let sec = '', fold = '';
+  let sec = '', fold = '', secOf = false;
   const p = curPage();
   if (p && ['h1', 'h2', 'h3'].includes(b.type)) {
     const ids = new Set(sectionIds(p.blocks, b.id));
     // Plegar el apartado (solo si tiene algo debajo)
     if (ids.size > 1 || b.collapsed) fold = `<button type="button" class="nb-fold" data-fold="${b.id}" tabindex="-1" aria-expanded="${!b.collapsed}" aria-label="${b.collapsed ? 'Desplegar' : 'Plegar'} el apartado" title="${b.collapsed ? `Desplegar (${plural(ids.size - 1, 'bloque', 'bloques')})` : 'Plegar el apartado'}">${icon('chevron-right', { size: 15 })}</button>`;
     const secCards = cardList().filter(c => c.page_id === p.id && ids.has(c.block_id));
-    if (secCards.length) {
-      const pend = pendingIn(`page:${p.id}:${b.id}`), sst = statusOf(secCards);
-      sec = `<button type="button" class="nb-sec st-${sst}" data-study-section="${b.id}" ${pend ? '' : 'disabled'} title="${esc(statusLabel(sst))} · ${plural(secCards.length, 'pregunta', 'preguntas')} en este apartado">${pend ? `Estudiar ${pend}${pend < secCards.length ? ' hoy' : ''}` : esc(statusLabel(sst))}</button>`;
-    }
+    if (secCards.length) { cards = secCards; secOf = true; }
   }
   const ind = b.indent ? ` data-ind="${b.indent}" style="--ind:${b.indent}"` : '';
   return `<div class="nb nb-${b.type}${qsb ? ' nb-qs' : ''}${b.type === 'todo' && b.checked ? ' is-done' : ''}${b.collapsed && fold ? ' is-collapsed' : ''}${cls}" data-block="${b.id}"${ind}>${bar}${gripBtn(b.id)}${fold}${lead}<div class="nb-text${md ? ' md' : ''}" data-edit-block="${b.id}"${md ? ` data-ph="${PH[b.type] || BLOCK_PH}"` : ''}>${body}</div>${sec}
-    ${n ? `<button type="button" class="nb-cards st-${st}" data-block-cards="${b.id}" title="${esc(statusLabel(st))} · ${plural(n, 'pregunta sale', 'preguntas salen')} de esta parte" aria-label="${plural(n, 'pregunta', 'preguntas')} de esta parte: ${esc(statusLabel(st).toLowerCase())}"><i aria-hidden="true"></i>${n}</button>` : ''}</div>`;
-}
-// Resumen arriba del apunte: cuántas preguntas llevas al día, cuáles te cuestan… y estudiarlo entero
-function pageStatusHTML(p, cards) {
-  const byStatus = new Map();
-  for (const list of cards.values()) for (const c of list) { const st = statusOf([c]); if (st) byStatus.set(st, (byStatus.get(st) || 0) + 1); }
-  if (!byStatus.size) return '';
-  // (con hermanas, como las dos caras de una de doble sentido o los recuadros de una imagen, no salen todas el mismo
-  // día: entonces «· 14 hoy», para que no choque con «17 sin estudiar»)
-  const pend = pendingIn(`page:${p.id}`), total = [...cards.values()].reduce((n, l) => n + l.length, 0);
-  const chips = STATUS.filter(s => byStatus.has(s.id)).map(s => `<span class="st-chip st-${s.id}"><i aria-hidden="true"></i>${byStatus.get(s.id)} ${s.label.toLowerCase()}</span>`).join('');
-  return `<div class="pg-status" aria-label="Cómo llevas las preguntas de este apunte">${chips}<span class="spacer"></span>
-    ${pend ? `<button class="primary small-btn" data-start="page:${p.id}">Estudiar este apunte · ${pend}${pend < total ? ' hoy' : ''}</button>` : '<span class="muted small">Todo al día</span>'}</div>`;
+    ${cards.length ? cardsPill(b.id, cards, secOf) : ''}</div>`;
 }
 export function renderPage() {
   const p = S.pages.get(S.pageId);
+  if (S.sugRev && S.sugRev.pageId !== S.pageId) endSugReview();
   if (!p) return go('notes');
   if (!p.blocks.length) p.blocks.push(newBlock());
   const cards = pageCards(p.id);
   const total = [...cards.values()].reduce((s, l) => s + l.length, 0);
   const scope = `page:${p.id}`, withMap = total > 1 && hasMap(scope);
   if (!withMap && mapOn(scope)) S.mapView = null;
-  const rv = rvOn(p), mapped = !rv && withMap && mapOn(scope);
-  const prop = (ic, label, value, forId = '') => `<div class="prop"><${forId ? `label for="${forId}"` : 'span'} class="prop-k">${icon(ic, { size: 16 })} ${label}</${forId ? 'label' : 'span'}><div class="prop-v">${value}</div></div>`;
-  main.innerHTML = `<div class="pg-top${rv ? ' is-review' : ''}">${noteCrumbs(pageFolder(p), pageTitle(p))}<span class="spacer"></span>
-      ${modeSeg(p)}
+  const rv = rvOn(p), read = readOn(p), mapped = !rv && withMap && mapOn(scope);
+  const empty = isEmptyPage(p) && !rv && !read;
+  // Una sola acción principal arriba: estudiar lo que toca de este apunte (o volver a la tanda, si se vino de ella)
+  const pend = total ? pendingIn(scope) : 0;
+  const study = S.session ? '<button type="button" class="primary small-btn pg-study" data-act="back-study">Volver al estudio</button>'
+    : pend ? `<button type="button" class="primary small-btn pg-study" data-start="${scope}" aria-label="Estudiar este apunte: ${plural(pend, 'pregunta', 'preguntas')}${pend < total ? ' hoy' : ''}">Estudiar · ${pend}</button>` : '';
+  main.innerHTML = `<div class="pg-top${rv ? ' is-review' : ''}" id="pgTop">
+      <button type="button" class="back-round pg-back" data-nfolder="${pageFolder(p) || ''}" aria-label="Volver">${icon('chevron-left', { size: 22 })}</button>
+      ${noteCrumbs(pageFolder(p), pageTitle(p))}
+      <button type="button" class="pg-where" data-act="pg-where" aria-label="Ir a otro apartado" hidden><small>${esc(pageTitle(p))}</small><span><b></b>${icon('chevron-down', { size: 15 })}</span></button>
+      <span class="spacer"></span>
       <span id="pgSaved" class="pg-saved" aria-live="polite"></span>
-      ${S.session ? '<button class="primary small-btn" data-act="back-study">Volver al estudio</button>' : ''}
-      <span class="pg-hist" role="group" aria-label="Deshacer y rehacer">
+      <span class="pg-hist" role="group" aria-label="Deshacer y rehacer" ${read || rv ? 'hidden' : ''}>
         <button type="button" class="iconbtn" data-act="pg-undo" aria-label="Deshacer" title="Deshacer (Ctrl+Z)" disabled>${icon('undo-2', { size: 18 })}</button>
         <button type="button" class="iconbtn" data-act="pg-redo" aria-label="Rehacer" title="Rehacer (Ctrl+Mayús+Z)" disabled>${icon('redo-2', { size: 18 })}</button></span>
-      <button type="button" class="iconbtn pg-tocbtn" data-act="toc" aria-label="Índice" title="Índice del apunte" aria-haspopup="true" hidden>${icon('list', { size: 18 })}</button>
-      <button type="button" class="iconbtn" data-act="find" aria-label="Buscar en el apunte" title="Buscar y reemplazar (Ctrl+F)">${icon('search', { size: 18 })}</button>
-      ${canRead(p) ? `<button type="button" class="ghost small-btn" data-act="ja-leer" aria-label="Leer" title="Cuánto entiendes de este texto y sus palabras nuevas">${icon('book-open-check', { size: 15 })} <span>Leer</span></button>` : ''}
-      <button type="button" class="ghost small-btn pg-suggest" data-act="suggest-cards" aria-label="Sugerir preguntas" title="Propone preguntas a partir de este apunte">${icon('sugerencia', { size: 15 })} <span>Sugerir preguntas</span></button>
-      <button type="button" class="iconbtn" data-act="notes-help" aria-label="Formato y atajos" title="Formato y atajos">${icon('circle-help', { size: 18 })}</button>
-      <button type="button" class="iconbtn" data-act="page-menu" aria-label="Más opciones" title="Más opciones">${icon('ellipsis', { size: 18 })}</button></div>
+      <button type="button" class="iconbtn pg-more" data-act="page-menu" aria-label="Más opciones" title="Más opciones" aria-haspopup="dialog">${icon('ellipsis', { size: 20 })}</button>
+      ${study}</div>
     <div class="pg-head">
-      ${p.icon ? `<button type="button" class="pg-icon" data-act="page-icon" aria-label="Cambiar el icono">${esc(p.icon)}</button>`
-        : `<button type="button" class="pg-addicon" data-act="page-icon">${icon('smile-plus', { size: 16 })} Añadir icono</button>`}
-      <textarea id="pgTitle" class="pg-title" rows="1" maxlength="120" placeholder="Sin título" aria-label="Título" enterkeyhint="done">${esc(p.title || '')}</textarea>
+      <div class="pg-titlerow">${p.icon ? `<span class="pg-icon" aria-hidden="true">${esc(p.icon)}</span>` : ''}
+      <textarea id="pgTitle" class="pg-title" rows="1" maxlength="120" placeholder="Título del apunte" aria-label="Título" enterkeyhint="done" ${read || rv ? 'readonly' : ''}>${esc(p.title || '')}</textarea></div>
+      <div class="pg-moderow">${modeSeg(p)}<span class="spacer"></span><button type="button" class="pg-tocbtn" data-act="toc" aria-label="Índice" title="Índice del apunte" aria-haspopup="true" hidden>${icon('list', { size: 18 })}</button></div>
     </div>
+    <p id="pgSugNote" class="pg-sugnote" hidden></p>
     ${rv ? reviewIntro() : ''}
-    <div class="pg-props" ${rv ? 'hidden' : ''}>
-      ${prop('layers', 'Lista', `<select id="pgDeck" class="prop-select" aria-label="Lista donde van las preguntas de este apunte"><option value="">Sin lista</option>${deckOptions(p.deck_id)}</select>`)}
-      ${prop('folder', 'Carpeta', folderSelect('pgFolder', pageFolder(p) || '', null, 'Sin carpeta').replace('<select ', '<select class="prop-select" aria-label="Carpeta" '))}
-      ${prop('tag', 'Etiquetas', `${tagChips(p.tags || [])}<button type="button" class="link prop-add" data-act="page-tags">${(p.tags || []).length ? 'Editar' : 'Añadir'}</button>`)}
-      ${total ? '' : prop('notebook-text', 'Preguntas', '<span class="muted">Ninguna todavía · selecciona un texto para crear una o </span><button type="button" class="link" data-act="suggest-cards">pide sugerencias</button>')}
-    </div>
-    ${withMap && !rv ? `<div class="mp-segrow">${mapSeg(scope, 'Apunte')}</div>` : ''}
-    ${mapped ? mapHTML(scope) : rv ? '' : pageStatusHTML(p, cards)}
-    <div class="pg-body${rv ? ' is-review' : ''}"><div class="pg-blocks" id="pgBlocks" ${mapped ? 'hidden' : ''}>${blocksHTML(p, cards)}</div>
+    ${mapped ? `<div class="pg-mapback"><button type="button" class="ghost small-btn" data-map-view="" data-scope="${esc(scope)}">${icon('chevron-left', { size: 16 })} Volver al apunte</button></div>${mapHTML(scope)}` : ''}
+    <div class="pg-body${rv ? ' is-review' : ''}${read ? ' is-read' : ''}"><div class="pg-blocks" id="pgBlocks" ${mapped ? 'hidden' : ''}>${blocksHTML(p, cards)}</div>
     ${rv ? '<aside class="rv-panel" id="rvPanel" aria-label="Repasando"></aside>' : ''}</div>
     ${rv ? '<div class="rv-foot" id="rvFoot"></div>' : ''}
-    <div class="pg-adds" ${mapped || rv ? 'hidden' : ''}><button type="button" class="pg-add" data-act="block-menu" aria-haspopup="listbox">${icon('plus', { size: 15 })} Bloque</button><span class="muted small pg-slash">o escribe <kbd>/</kbd> en una línea vacía</span></div>
+    ${empty ? `<div class="pg-start" id="pgStart"><p class="pg-start-h">Para empezar</p><div class="pg-start-row">
+      <button type="button" class="pg-chip" data-act="start-type" data-type="h1">${icon('heading-1', { size: 16 })} Título</button>
+      <button type="button" class="pg-chip" data-act="start-type" data-type="li">${icon('list', { size: 16 })} Lista</button>
+      <button type="button" class="pg-chip" data-act="import-into-page">${icon('upload', { size: 16 })} Importar</button>
+      <button type="button" class="pg-chip" data-act="start-paste">${icon('clipboard', { size: 16 })} Pegar texto</button></div>
+      <p class="muted small">O escribe <kbd>/</kbd> para elegir cualquier bloque</p></div>` : ''}
+    <div class="pg-adds${empty ? ' is-empty' : ''}" ${mapped || rv || read ? 'hidden' : ''}><button type="button" class="pg-add" data-act="block-menu" aria-haspopup="listbox">${icon('plus', { size: 15 })} Bloque</button><span class="muted small pg-slash">o escribe <kbd>/</kbd> en una línea vacía</span></div>
+    ${read && !mapped ? `<button type="button" class="pg-pencil" data-act="pg-mode" data-mode="write" aria-label="Escribir" title="Escribir">${icon('pencil', { size: 20 })}</button>` : ''}
     <section id="pgLinks" class="pg-links" aria-label="Apuntes que enlazan a este"></section>
     <nav id="pgToc" class="pg-toc" aria-label="Índice del apunte" hidden></nav>
     <div id="blkBar" class="selbar blk-bar" role="toolbar" aria-label="Bloques seleccionados" hidden></div>
-    <div id="kbBar" class="kb-bar" role="toolbar" aria-label="Al escribir"><button type="button" class="kb-q" data-act="qs-insert">→ <span>pregunta</span></button><button type="button" class="kb-done" data-act="sel-done">Hecho</button></div>
-    <div id="selBar" class="selbar" role="toolbar" aria-label="Con el texto seleccionado" hidden>
-      <div class="fmt-btns" role="group" aria-label="Formato">
-        <button type="button" class="fmt" data-nfmt="b" title="Negrita · **texto** (Ctrl+B)" aria-label="Negrita"><b>B</b></button>
-        <button type="button" class="fmt" data-nfmt="i" title="Cursiva · *texto* (Ctrl+I)" aria-label="Cursiva"><i>I</i></button>
-        <button type="button" class="fmt" data-nfmt="u" title="Subrayado · &lt;u&gt;texto&lt;/u&gt; (Ctrl+U)" aria-label="Subrayado"><u>U</u></button>
-        <button type="button" class="fmt" data-nfmt="s" title="Tachado · ~~texto~~ (Ctrl+Mayús+S)" aria-label="Tachado"><s>S</s></button>
-        <button type="button" class="fmt" data-nfmt="code" title="Código · \`texto\` (Ctrl+E)" aria-label="Código">${icon('code', { size: 15 })}</button>
-        <button type="button" class="fmt fmt-color" data-act="fmt-colors" title="Color del texto o del fondo" aria-label="Color" aria-haspopup="true" aria-expanded="false"><span class="fmt-a">A</span>${icon('chevron-down', { size: 12 })}</button>
-        <button type="button" class="fmt fmt-morebtn" data-act="fmt-more" title="Más formato" aria-label="Más formato" aria-haspopup="true" aria-expanded="false">${icon('ellipsis', { size: 16 })}</button>
-      </div>
-      <span class="selbar-sep" aria-hidden="true"></span>
-      <button type="button" class="sb-card" data-act="sel-card">＋ Crear pregunta</button>
-      <button type="button" class="sb-cloze" data-act="sel-cloze" title="Convertir en hueco">Hueco</button>
-      <button type="button" class="sb-done" data-act="sel-done">Hecho</button></div>
-    <div id="fmtMore" class="fmt-more" role="menu" aria-label="Más formato" hidden>
-      <button type="button" role="menuitem" class="fmt fmt-more-i" data-nfmt="i" aria-label="Cursiva"><i>I</i></button>
-      <button type="button" role="menuitem" class="fmt" data-nfmt="u" aria-label="Subrayado"><u>U</u></button>
-      <button type="button" role="menuitem" class="fmt" data-nfmt="s" aria-label="Tachado"><s>S</s></button>
-      <button type="button" role="menuitem" class="fmt" data-nfmt="code" aria-label="Código">${icon('code', { size: 15 })}</button>
-      <button type="button" role="menuitem" class="fmt fmt-color" data-act="fmt-colors" aria-label="Color" aria-haspopup="true"><span class="fmt-a">A</span>${icon('chevron-down', { size: 12 })}</button></div>
-    <div id="fmtColors" class="fmt-colors" role="menu" aria-label="Color" hidden>
-      <p class="fmt-h">Color del texto</p>
-      <div class="fmt-grid">${['default', ...TEXT_COLORS].map(c => `<button type="button" role="menuitem" class="fmt-sw" data-nfmt="color" data-color="${c}" title="${c === 'default' ? 'Predeterminado' : COLOR_LABEL[c]}" aria-label="Texto ${c === 'default' ? 'predeterminado' : COLOR_LABEL[c].toLowerCase()}"><span class="tc-${c}">A</span></button>`).join('')}</div>
-      <p class="fmt-h">Fondo</p>
-      <div class="fmt-grid">${['default', ...TEXT_COLORS].map(c => `<button type="button" role="menuitem" class="fmt-sw fmt-bg hl-${c}" data-nfmt="bg" data-color="${c}" title="${c === 'default' ? 'Sin fondo' : `Fondo ${COLOR_LABEL[c].toLowerCase()}`}" aria-label="Fondo ${c === 'default' ? 'ninguno' : COLOR_LABEL[c].toLowerCase()}">A</button>`).join('')}</div>
-    </div>`;
+    <div id="kbBar" class="kb-bar" role="toolbar" aria-label="Al escribir"></div>
+    ${selBarHTML()}`;
   histStart(p);
   if (S.bsel?.pageId !== p.id) S.bsel = null;
   growTitle();
@@ -282,7 +236,266 @@ export function renderPage() {
   requestAnimationFrame(fitCrumbs);
   afterBlocksDrawn();
   drawReview();
+  pageWhere();
+  if (empty) { const t = $('#pgBlocks .nb-text'); if (t) t.dataset.ph = 'Escribe aquí'; }
+  placeModeSeg();
 }
+// En el ordenador, la cabecera en una fila: ruta, Leer · Escribir · Repasar, deshacer, «Guardado», «…» y «Estudiar»
+const WIDE = matchMedia('(min-width: 900px)');
+function placeModeSeg() {
+  const seg = $('.pg-mode'), top = $('#pgTop'), row = $('.pg-moderow');
+  if (!seg || !top || !row) return;
+  if (WIDE.matches && seg.parentElement !== top) top.querySelector('.spacer').after(seg);
+  else if (!WIDE.matches && seg.parentElement !== row) row.prepend(seg);
+}
+WIDE.addEventListener?.('change', () => { if (S.view === 'page') placeModeSeg(); });
+// Un apunte recién creado: un solo párrafo vacío
+const isEmptyPage = p => p.blocks.length === 1 && p.blocks[0].type === 'p' && !p.blocks[0].text.trim();
+// Los atajos para empezar un apunte vacío
+export function startType(type) {
+  const p = curPage(), b = p?.blocks[0];
+  if (!b) return;
+  $('#pgStart')?.remove();
+  $('.pg-adds')?.removeAttribute('hidden');
+  retypeBlock(b, type);
+}
+export async function startPaste() {
+  const p = curPage();
+  if (!p) return;
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch { t = ''; }
+  if (!t.trim()) { editBlock(p.blocks[0].id); return toast('Pega aquí el texto: mantén pulsado y elige «Pegar»'); }
+  histRecord();
+  p.blocks = textToBlocks(t);
+  if (!p.blocks.length) p.blocks.push(newBlock());
+  savePageSoon(p);
+  renderPage();
+}
+/* ---------- Con texto seleccionado: la barra azul y el panel de formato ---------- */
+// El último color de texto usado (la «A» de la barra lo pone de un toque)
+const LAST_COLOR = 'flaski-ultimo-color';
+export const lastColor = () => { try { return localStorage.getItem(LAST_COLOR) || 'red'; } catch { return 'red'; } };
+const FB = (kind, glyph, label, extra = '') => `<span class="fp-it"><button type="button" class="fp-b" data-nfmt="${kind}" aria-label="${label}" title="${label}" ${extra}>${glyph}</button><small aria-hidden="true">${label}</small></span>`;
+const GL = { b: '<b>B</b>', i: '<i>I</i>', u: '<u>U</u>', s: '<s>S</s>', sup: 'x<sup>2</sup>', sub: 'x<sub>2</sub>', fx: '<span class="fx">∑</span>', tag: '#', fn: '¹', ruby: '<ruby>漢<rt>かん</rt></ruby>' };
+function selBarHTML() {
+  const c = lastColor();
+  return `<div id="selBar" class="selbar" role="toolbar" aria-label="Con el texto seleccionado" hidden>
+      <button type="button" class="sb-type" data-act="sb-type" aria-haspopup="true" aria-label="Tipo de bloque"></button>
+      <span class="sb-fmt fmt-btns" role="group" aria-label="Formato">
+        <button type="button" class="fmt" data-nfmt="b" title="Negrita · **texto** (Ctrl+B)" aria-label="Negrita"><b>B</b></button>
+        <button type="button" class="fmt" data-nfmt="i" title="Cursiva · *texto* (Ctrl+I)" aria-label="Cursiva"><i>I</i></button>
+        <button type="button" class="fmt sb-color" data-nfmt="color" data-color="${c}" title="Color: ${COLOR_LABEL[c].toLowerCase()}" aria-label="Color ${COLOR_LABEL[c].toLowerCase()}"><span class="fmt-a" style="--a:var(--c-${c})">A</span></button>
+        <button type="button" class="fmt" data-act="fmt-panel" title="Más formato" aria-label="Más formato" aria-haspopup="true" aria-expanded="false">${icon('ellipsis', { size: 18 })}</button>
+      </span>
+      <span class="sb-kb"><button type="button" class="fmt" data-act="fmt-panel" aria-label="Volver al teclado" title="Volver">${icon('keyboard', { size: 20 })}</button><b>Formato</b></span>
+      <span class="spacer selbar-sep"></span>
+      <span class="sb-pill"><button type="button" class="sb-cloze" data-act="sel-cloze" title="Convertir en hueco">Hueco</button><span class="sb-pdiv" aria-hidden="true"></span><button type="button" class="sb-card" data-act="sel-card">＋ Pregunta</button></span>
+      <button type="button" class="sb-done" data-act="sel-done">Hecho</button></div>
+    <div id="fmtPanel" class="fmt-panel" role="dialog" aria-label="Formato" hidden>
+      <div class="fp-head"><b>Estilo</b><span class="spacer"></span><button type="button" class="link fp-clear" data-nfmt="clear">Quitar formato</button><button type="button" class="fp-help" data-act="fmt-help" aria-label="Formato y atajos" title="Formato y atajos">?</button></div>
+      <div class="fp-row"><span class="fp-grp">${FB('b', GL.b, 'Negrita')}${FB('i', GL.i, 'Cursiva')}${FB('u', GL.u, 'Subrayado')}${FB('s', GL.s, 'Tachado')}</span><span class="fp-grp">${FB('code', icon('code', { size: 18 }), 'Código')}${FB('fx', GL.fx, 'Fórmula')}</span></div>
+      <div class="fp-row"><span class="fp-grp">${FB('sup', GL.sup, 'Exponente')}${FB('sub', GL.sub, 'Subíndice')}</span><span class="fp-grp">${FB('link', icon('link', { size: 18 }), 'Enlace web')}${FB('wiki', icon('notebook-text', { size: 18 }), 'Enlace a apunte')}</span></div>
+      <div class="fp-row"><span class="fp-grp">${FB('tag', GL.tag, 'Etiqueta')}${FB('fn', GL.fn, 'Nota al pie')}${FB('cm', icon('message-square', { size: 18 }), 'Comentario')}</span><span class="fp-grp">${FB('ruby', GL.ruby, 'Furigana')}</span></div>
+      <p class="fp-h">Color del texto</p>
+      <div class="fp-sw">${['default', ...TEXT_COLORS].map(c => `<button type="button" class="fp-col" data-nfmt="color" data-color="${c}" aria-label="Texto ${c === 'default' ? 'sin color' : COLOR_LABEL[c].toLowerCase()}" title="${c === 'default' ? 'Sin color' : COLOR_LABEL[c]}"><span class="tc-${c}">A</span></button>`).join('')}</div>
+      <p class="fp-h">Resaltar</p>
+      <div class="fp-sw">${['default', ...TEXT_COLORS].map(c => `<button type="button" class="fp-col fp-hl hl-${c}" data-nfmt="bg" data-color="${c}" aria-label="Resaltar ${c === 'default' ? 'sin color' : COLOR_LABEL[c].toLowerCase()}" title="${c === 'default' ? 'Sin resaltar' : COLOR_LABEL[c]}">${c === 'default' ? icon('ban', { size: 16 }) : ''}</button>`).join('')}</div>
+    </div>`;
+}
+// «…» de la barra: el panel de formato (en el sitio del teclado; en el ordenador, debajo de la barra)
+export function toggleFmtPanel(force) {
+  const pn = $('#fmtPanel'), bar = $('#selBar');
+  if (!pn || !bar) return;
+  const open = force ?? pn.hidden;
+  pn.hidden = !open;
+  bar.classList.toggle('is-panel', open);
+  document.body.classList.toggle('pg-fmtpanel', open);
+  bar.querySelector('.sb-fmt [data-act="fmt-panel"]')?.setAttribute('aria-expanded', String(open));
+  const ed = document.activeElement?._live ? document.activeElement : null;
+  if (ed) { if (open) ed.setAttribute('inputmode', 'none'); else ed.removeAttribute('inputmode'); }
+  if (open) placeFmtPanel();
+}
+const closeFmtPanel = () => { if (!$('#fmtPanel')?.hidden) toggleFmtPanel(false); };
+function placeFmtPanel() {
+  const pn = $('#fmtPanel'), bar = $('#selBar');
+  if (!pn || pn.hidden || !bar) return;
+  if (!bar.classList.contains('float')) { pn.classList.remove('is-drop'); pn.style.left = pn.style.top = ''; return; }
+  pn.classList.add('is-drop');
+  const r = bar.getBoundingClientRect(), w = pn.offsetWidth, h = pn.offsetHeight;
+  pn.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
+  pn.style.top = `${r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)}px`;
+}
+// «a» con el último color: el botón de la barra lo recuerda
+function rememberColor(c) {
+  if (!c || c === 'default') return;
+  try { localStorage.setItem(LAST_COLOR, c); } catch { /* sin almacenamiento */ }
+  const b = $('#selBar .sb-color');
+  if (b) { b.dataset.color = c; b.querySelector('.fmt-a').style.setProperty('--a', `var(--c-${c})`); b.setAttribute('aria-label', `Color ${COLOR_LABEL[c].toLowerCase()}`); b.title = `Color: ${COLOR_LABEL[c].toLowerCase()}`; }
+}
+// Los estilos que no son una marca a los dos lados: quitar formato, enlaces, etiqueta, nota al pie y furigana
+function specialFormat(kind, src, a, b) {
+  const sel = src.slice(a, b);
+  if (kind === 'clear') {
+    const all = nodesOf(parse(src));
+    // Todo lo que toca la selección, entero (también si solo se ha seleccionado lo de dentro)
+    for (let changed = true; changed;) { changed = false; for (const n of all) if (n.s < b && n.e > a && (n.s < a || n.e > b)) { a = Math.min(a, n.s); b = Math.max(b, n.e); changed = true; } }
+    // (un comentario deja su texto; una nota al pie, su número)
+    const plainSel = toPlain(src.slice(a, b).replace(/%%([\s\S]*?)%%/g, '$1').replace(/\[\^([^\]]+)\]/g, '$1'));
+    return { text: src.slice(0, a) + plainSel + src.slice(b), a, b: a + plainSel.length };
+  }
+  if (kind === 'link') { const t = `[${sel || 'enlace'}](https://)`; return { text: src.slice(0, a) + t + src.slice(b), a: a + t.length - 9, b: a + t.length - 1 }; }
+  if (kind === 'tag') { const t = '#' + (sel.trim().replace(/\s+/g, '-') || 'tema'); return { text: src.slice(0, a) + t + src.slice(b), a: a + 1, b: a + t.length }; }
+  if (kind === 'ruby') {
+    if (!sel || ![...sel].every(ch => /[㐀-䶿一-鿿豈-﫿々〆ヶ]/.test(ch))) { toast('Selecciona los kanji para ponerles su lectura'); return null; }
+    return { text: src.slice(0, b) + '[]' + src.slice(b), a: b + 1, b: b + 1 };
+  }
+  if (kind === 'fn') {
+    const p = curPage(), used = new Set((p?.blocks || []).flatMap(x => [...String(x.text).matchAll(/\[\^(\d+)\]/g)].map(m => +m[1])));
+    let n = 1; while (used.has(n)) n++;
+    S.fnAdd = n;   // su definición va al final del apunte (al salir del bloque)
+    return { text: src.slice(0, b) + `[^${n}]` + src.slice(b), a: b + String(n).length + 3, b: b + String(n).length + 3 };
+  }
+  return undefined;
+}
+function addFootnote() {
+  const n = S.fnAdd, p = curPage();
+  S.fnAdd = null;
+  if (!n || !p) return;
+  const nb = newBlock();
+  nb.text = `[^${n}]: `;
+  p.blocks.push(nb);
+  savePageSoon(p);
+  $('#pgBlocks')?.insertAdjacentHTML('beforeend', blockHTML(nb, [], blockCtx(p)));
+  toast(`Nota ${n} añadida al final del apunte: escribe allí su texto`);
+}
+// «…» del apunte: tres grupos (este apunte, preguntas y más)
+const pageHeads = p => p.blocks.filter(b => ['h1', 'h2', 'h3'].includes(b.type) && toPlain(b.text).trim());
+export function pageMenu() {
+  const p = curPage();
+  if (!p) return;
+  const total = [...pageCards(p.id).values()].reduce((s, l) => s + l.length, 0), scope = `page:${p.id}`;
+  const row = (act, ic, label, hint = '', cls = '') => `<li><button type="button" class="pm-row${cls}" ${act}>${icon(ic, { size: 20 })}<span class="pm-l">${label}</span>${hint ? `<small>${hint}</small>` : ''}</button></li>`;
+  openSheet(`<div class="pm">
+    <p class="pm-h">Este apunte</p><ul class="pm-list">
+      ${row('data-act="page-details"', 'info', 'Detalles', 'Lista, carpeta, etiquetas, icono')}
+      ${total > 1 && hasMap(scope) ? row(`data-act="page-map"`, 'map', 'Mapa de preguntas') : ''}
+      ${pageHeads(p).length >= 2 ? row('data-act="page-toc"', 'list', 'Índice') : ''}
+      ${row('data-act="page-find"', 'search', 'Buscar y reemplazar')}
+      ${canRead(p) ? row('data-act="ja-leer"', 'book-open-check', 'Cuánto entiendes', 'Las palabras nuevas de este texto') : ''}
+      ${row(`data-p2="entuplan" data-key="page:${p.id}"`, 'target', 'En tu plan', 'Examen y fechas')}
+    </ul>
+    <p class="pm-h">Preguntas</p><ul class="pm-list">
+      ${row('data-act="suggest-cards"', 'sugerencia', 'Sugerir preguntas')}
+      ${row('data-act="ai-cards"', 'bot', 'Preguntas con IA')}
+    </ul>
+    <p class="pm-h">Más</p><ul class="pm-list">
+      ${row('data-act="import-into-page"', 'upload', 'Importar', p.blocks.some(b => b.text.trim() || b.type === 'img' || b.type === 'hr') ? 'Se añade al final' : 'PDF, Word, Markdown…')}
+      ${row('data-act="export-page"', 'download', 'Exportar o copiar como texto')}
+      ${row('data-act="notes-help"', 'circle-help', 'Formato y atajos')}
+      ${row('data-act="ask-delete-page"', 'trash-2', 'Borrar apunte', '', ' danger')}
+    </ul></div>`);
+}
+// Detalles del apunte: el icono, dónde van sus preguntas, carpeta y etiquetas (se guarda al cambiar, sin «Guardar»)
+export function pageDetails() {
+  const p = curPage();
+  if (!p) return;
+  const prop = (ic, label, value, forId = '') => `<div class="prop"><${forId ? `label for="${forId}"` : 'span'} class="prop-k">${icon(ic, { size: 16 })} ${label}</${forId ? 'label' : 'span'}><div class="prop-v">${value}</div></div>`;
+  const tags = (p.tags || []).map(id => S.tags.get(id)).filter(Boolean);
+  openSheet(`<h2>Detalles</h2>
+    <div class="dt-icon"><button type="button" class="pg-dicon" data-act="page-icon" aria-label="${p.icon ? 'Cambiar el icono' : 'Añadir icono'}">${p.icon ? esc(p.icon) : icon('smile-plus', { size: 22 })}</button>
+      <span class="muted small">${p.icon ? 'Toca para cambiar el icono' : 'Toca para ponerle un icono'}</span></div>
+    <div class="pg-props">
+      ${prop('layers', 'Las preguntas van a', `<select id="pgDeck" class="prop-select" aria-label="Lista donde van las preguntas de este apunte"><option value="">Sin lista</option>${deckOptions(p.deck_id)}</select>`, 'pgDeck')}
+      ${prop('folder', 'Carpeta', folderSelect('pgFolder', pageFolder(p) || '', null, 'Sin carpeta').replace('<select ', '<select class="prop-select" aria-label="Carpeta" '), 'pgFolder')}
+      ${prop('tag', 'Etiquetas', `<span class="dt-tags">${tags.map(t => `<span class="dt-tag">${esc(t.name)}<button type="button" data-act="page-untag" data-tag="${t.id}" aria-label="Quitar ${esc(t.name)}">${icon('x', { size: 13 })}</button></span>`).join('')}<button type="button" class="link prop-add" data-act="page-tags">＋ Añadir</button></span>`)}
+    </div>
+    <div class="btnrow"><span class="spacer"></span><button type="button" class="ghost" data-act="close-sheet">Hecho</button></div>`);
+}
+export function pageUntag(id) {
+  const p = curPage();
+  if (!p) return;
+  p.tags = (p.tags || []).filter(x => x !== id);
+  savePageSoon(p);
+  pageDetails();
+}
+// El icono: un toque en un emoji y queda puesto (buscador, «Para estudiar» y los recientes)
+export function pageIconSheet() {
+  const p = curPage();
+  if (!p) return;
+  const grid = list => `<div class="pi-grid">${list.map(e => `<button type="button" class="pi-e" data-page-emoji="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join('')}</div>`;
+  const rec = recentEmoji().slice(0, 16);
+  openSheet(`<h2>Icono del apunte</h2>
+    <input type="search" id="piSearch" class="pi-search" placeholder="Busca un emoji: libro, química, mapa…" aria-label="Buscar un emoji" autocomplete="off">
+    <div id="piList"><p class="pi-h">Para estudiar</p>${grid(STUDY_EMOJI)}${rec.length ? `<p class="pi-h">Recientes</p>${grid(rec)}` : ''}</div>
+    <div class="btnrow">${p.icon ? '<button type="button" class="link danger" data-act="page-icon-clear">Quitar icono</button>' : ''}<span class="spacer"></span><button type="button" class="ghost" data-act="page-details">Volver</button></div>`);
+}
+let piTimer = 0;
+export function filterPageIcon(q) {
+  clearTimeout(piTimer);
+  piTimer = setTimeout(async () => {
+    const el = $('#piList');
+    if (!el) return;
+    if (!q.trim()) return pageIconSheet();
+    const hits = await searchEmoji(q);
+    el.innerHTML = hits.length ? `<div class="pi-grid">${hits.map(e => `<button type="button" class="pi-e" data-page-emoji="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : '<p class="muted pi-none">No hay ningún emoji con ese nombre</p>';
+  }, 120);
+}
+export function setPageIcon(e) {
+  const p = curPage();
+  if (!p) return;
+  p.icon = e || '';
+  if (e) useEmoji(e);
+  savePageSoon(p);
+  renderPage();
+  pageDetails();
+}
+// El apartado en el que estás (el último título que ya ha pasado por debajo de la barra de arriba)
+function currentHead(p = curPage()) {
+  const top = $('#pgTop');
+  if (!p || !top) return null;
+  const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+  const limit = atEnd ? innerHeight * 0.75 : top.getBoundingClientRect().bottom + 60;   // (el índice deja el apartado a 90 px de arriba)
+  let cur = null;
+  for (const h of pageHeads(p)) {
+    const el = document.querySelector(`#pgBlocks [data-block="${h.id}"]`);
+    if (el && !el.classList.contains('is-folded') && el.getBoundingClientRect().top < limit) cur = h;
+  }
+  return cur;
+}
+export function openTocSheet() {
+  const p = curPage();
+  if (!p) return;
+  const heads = pageHeads(p), cur = currentHead(p), min = Math.min(...heads.map(h => +h.type[1]));
+  const cards = pageCards(p.id);
+  openSheet(`<h2>Índice</h2>${cur ? `<p class="muted small toc-now">Estás en «${esc(toPlain(cur.text))}»</p>` : ''}
+    <div class="toc-sheet">${heads.map(h => {
+      const n = sectionIds(p.blocks, h.id).reduce((s, id) => s + (cards.get(id)?.length || 0), 0);
+      const st = n ? statusOf(sectionIds(p.blocks, h.id).flatMap(id => cards.get(id) || [])) : '';
+      return `<button type="button" class="toc-row${h === cur ? ' is-cur' : ''}" data-toc="${h.id}" style="--lvl:${+h.type[1] - min}"${h === cur ? ' aria-current="true"' : ''}><span>${esc(toPlain(h.text))}</span>${n ? `<span class="nb-cards st-${st}" aria-label="${plural(n, 'pregunta', 'preguntas')}"><i aria-hidden="true"></i>${n}</span>` : ''}</button>`;
+    }).join('')}</div>`);
+}
+// Al bajar, la barra de arriba dice en qué apartado estás; al tocarla se abre el índice
+let whereTick = 0;
+export function pageWhere() {
+  const top = $('#pgTop'), head = $('.pg-head'), w = $('.pg-where');
+  if (!top || !head || !w) return;
+  const past = head.getBoundingClientRect().bottom < top.getBoundingClientRect().bottom;
+  top.classList.toggle('is-scrolled', past);
+  w.hidden = !past;
+  if (!past) return;
+  // (abajo del todo, el último apartado que se ve: el del final no siempre llega a subir hasta la barra)
+  const p = curPage(), cur = currentHead(p);
+  const sec = cur ? toPlain(cur.text) : '';
+  w.querySelector('b').textContent = sec || pageTitle(p);
+  w.querySelector('small').hidden = !sec;
+  w.classList.toggle('no-toc', pageHeads(p).length < 2);
+}
+// (como mucho cada 60 ms, y siempre al final: sin requestAnimationFrame, que en una pestaña de fondo no llega)
+addEventListener('scroll', () => {
+  if (S.view !== 'page' || whereTick) return;
+  pageWhere();
+  whereTick = setTimeout(() => { whereTick = 0; if (S.view === 'page') pageWhere(); }, 60);
+}, { passive: true });
 // «Ver en el apunte»: con el bloque ya pintado (y tras subir arriba al cambiar de pantalla), se lleva al centro y se resalta
 export function focusPageBlock() {
   const id = S.focusBlock;
@@ -347,6 +560,8 @@ export function redrawBlocks(editId, caret) {
 }
 // Tras pintar los bloques: el índice, los enlaces de otros apuntes, la búsqueda abierta y la selección
 function afterBlocksDrawn() {
+  paintGaps();
+  refreshStudy();
   updateToc();
   updateLinks();
   if (S.find?.open) runFind(true);
@@ -518,19 +733,43 @@ export function setBlockSel(ids, anchor = ids[0], head = ids[ids.length - 1]) {
   paintBlockSel();
 }
 function paintBlockSel() {
-  document.querySelectorAll('#pgBlocks .nb').forEach(el => el.classList.toggle('is-sel', !!S.bsel?.ids.has(el.dataset.block)));
+  const picking = !!S.bselMode;
+  document.body.classList.toggle('pg-selecting', picking);
+  document.querySelectorAll('#pgBlocks .nb').forEach(el => {
+    const on = !!S.bsel?.ids.has(el.dataset.block);
+    el.classList.toggle('is-sel', on);
+    let box = el.querySelector(':scope > .nb-pick');
+    if (picking && !box) { el.insertAdjacentHTML('afterbegin', '<span class="nb-pick" aria-hidden="true"></span>'); box = el.querySelector(':scope > .nb-pick'); }
+    if (!picking) box?.remove();
+    else box.innerHTML = on ? icon('check', { size: 14 }) : '';
+  });
   const bar = $('#blkBar');
   if (!bar) return;
-  // La barra, con varios bloques (con uno solo, basta su asa o el teclado)
-  bar.hidden = !S.bsel || S.bsel.ids.size < 2;
+  // La barra, con varios bloques o al elegir con «Seleccionar» (con uno solo, basta su asa o el teclado)
+  bar.hidden = !picking && (!S.bsel || S.bsel.ids.size < 2);
   if (bar.hidden) return;
-  bar.innerHTML = `<span class="blk-count">${plural(S.bsel.ids.size, 'bloque', 'bloques')}</span>
-    <button type="button" class="ghost small-btn" data-act="bsel-ops" aria-haspopup="true">Convertir y más</button>
-    <button type="button" class="ghost small-btn" data-act="bsel-dup" title="Duplicar (Ctrl+D)">${icon('copy', { size: 15 })} <span>Duplicar</span></button>
-    <button type="button" class="ghost small-btn danger" data-act="bsel-del" title="Borrar (Supr)">${icon('trash-2', { size: 15 })} <span>Borrar</span></button>
-    <button type="button" class="iconbtn" data-act="bsel-clear" aria-label="Quitar la selección" title="Quitar la selección (Esc)">${icon('x', { size: 16 })}</button>`;
+  const n = S.bsel?.ids.size || 0;
+  bar.innerHTML = `<button type="button" class="iconbtn bs-x" data-act="bsel-clear" aria-label="Quitar la selección" title="Quitar la selección (Esc)">${icon('x', { size: 18 })}</button>
+    <span class="blk-count">${plural(n, 'bloque', 'bloques')}</span><span class="spacer"></span>
+    <button type="button" class="bs-conv" data-act="bsel-ops" aria-haspopup="true" ${n ? '' : 'disabled'}>Convertir</button>
+    <button type="button" class="iconbtn" data-act="bsel-dup" aria-label="Duplicar" title="Duplicar (Ctrl+D)" ${n ? '' : 'disabled'}>${icon('copy', { size: 18 })}</button>
+    <button type="button" class="iconbtn" data-act="bsel-del" aria-label="Borrar" title="Borrar (Supr)" ${n ? '' : 'disabled'}>${icon('trash-2', { size: 18 })}</button>`;
 }
-export function clearBlockSel() { if (S.bsel) { S.bsel = null; paintBlockSel(); } closeOps(); }
+// «Seleccionar» (desde el asa): cada bloque lleva una casilla y tocarlo lo marca o lo desmarca
+export function startPicking(id) {
+  closeOps();
+  document.querySelector('[data-block-input]')?.blur();
+  S.bselMode = true;
+  setBlockSel(id ? [id] : []);
+}
+export function togglePick(id) {
+  const ids = new Set(S.bsel?.ids || []);
+  if (ids.has(id)) ids.delete(id); else ids.add(id);
+  const list = visibleIds().filter(x => ids.has(x));
+  S.bsel = { pageId: S.pageId, ids: new Set(list), anchor: list[0], head: list.at(-1) };
+  paintBlockSel();
+}
+export function clearBlockSel() { if (S.bsel || S.bselMode) { S.bsel = null; S.bselMode = false; paintBlockSel(); } closeOps(); }
 // Acciones sobre los bloques seleccionados (o sobre los de la lista «ids»)
 export function blockAction(op, ids = selIds()) {
   const p = curPage();
@@ -538,11 +777,12 @@ export function blockAction(op, ids = selIds()) {
   const open = document.querySelector('[data-block-input]');
   if (open) commitBlockEl(open);
   closeOps();
-  if (op === 'del') { const near = deleteBlocks(ids); S.bsel = null; redrawBlocks(); toast(ids.length > 1 ? `${plural(ids.length, 'bloque borrado', 'bloques borrados')} · Ctrl+Z para deshacer` : 'Bloque borrado · Ctrl+Z para deshacer'); return near; }
+  if (op === 'del') { const near = deleteBlocks(ids); S.bsel = null; S.bselMode = false; redrawBlocks(); toast(ids.length > 1 ? `${plural(ids.length, 'bloque borrado', 'bloques borrados')} · Ctrl+Z para deshacer` : 'Bloque borrado · Ctrl+Z para deshacer'); return near; }
   if (op === 'dup') { const c = duplicateBlocks(ids); redrawBlocks(); setBlockSel(c.map(x => x.id)); return; }
   if (op === 'up' || op === 'down') { if (moveSel(ids, op === 'up' ? -1 : 1)) { redrawBlocks(); document.querySelector(`[data-block="${ids[0]}"]`)?.scrollIntoView({ block: 'nearest' }); } return; }
   if (op === 'indent' || op === 'outdent') { if (indentBlocks(ids, op === 'indent' ? 1 : -1)) redrawBlocks(); return; }
   if (op === 'fold') { toggleFold(ids[0]); return; }
+  if (op === 'select') return startPicking(ids[0]);
   if (op.startsWith('to:')) { convertBlocks(ids, op.slice(3)); redrawBlocks(); }
 }
 // Copiar o cortar bloques: en Markdown y con formato (al pegarlos en los apuntes vuelven a ser los mismos bloques)
@@ -566,7 +806,7 @@ function copyBlocks(e, cut) {
   if (a?._live || a?.matches?.('input, textarea')) return;
   const p = curPage(), ids = selIds(), blocks = p.blocks.filter(b => ids.includes(b.id));
   e.preventDefault();
-  e.clipboardData.setData('text/plain', pageToMarkdown({ title: '', blocks }).trim());
+  e.clipboardData.setData('text/plain', pageToMarkdown({ title: '', blocks }, { comments: true }).trim());
   e.clipboardData.setData('text/html', blocksToHTML(blocks));
   if (cut) blockAction('del', ids);
   else toast(plural(blocks.length, 'bloque copiado', 'bloques copiados'));
@@ -692,6 +932,7 @@ export function openOps(id, anchor) {
   const item = (op, ic, label, key = '', cls = '') => `<button type="button" role="menuitem" class="blk-item${cls}" data-bop="${op}"><span class="blk-glyph" aria-hidden="true">${ic}</span><span class="blk-txt"><b>${label}</b></span>${key ? `<kbd>${key}</kbd>` : ''}</button>`;
   const heads = blocks.length === 1 && ['h1', 'h2', 'h3'].includes(one) && sectionIds(p.blocks, ids[0]).length > 1;
   el.innerHTML = `${canConv ? `<p class="ops-h">Convertir en</p><div class="ops-types">${CONVERT.map(t => { const m = BLOCK_MENU.find(x => x.type === t); return `<button type="button" role="menuitemradio" aria-checked="${one === t}" class="ops-type" data-bop="to:${t}" title="${esc(m.label)}"><span aria-hidden="true">${glyph(t)}</span><small>${esc(m.label)}</small></button>`; }).join('')}</div><div class="ops-sep"></div>` : ''}
+    ${S.bselMode ? '' : item('select', icon('square-check', { size: 15 }), 'Seleccionar', '')}
     ${item('dup', icon('copy', { size: 15 }), 'Duplicar', 'Ctrl+D')}
     ${item('up', icon('arrow-up', { size: 15 }), 'Mover arriba', 'Alt+↑')}
     ${item('down', icon('arrow-down', { size: 15 }), 'Mover abajo', 'Alt+↓')}
@@ -712,7 +953,7 @@ document.addEventListener('pointerdown', e => { if (S.tocOpen && !e.target.close
 document.addEventListener('pointerdown', e => {
   if (S.view !== 'page' || e.target.closest?.('#blkOps, #blkBar, .nb-grip')) return;
   closeOps();
-  if (S.bsel && !e.shiftKey) clearBlockSel();
+  if (S.bsel && !e.shiftKey && !S.bselMode) clearBlockSel();   // (eligiendo con «Seleccionar», tocar marca o desmarca)
 });
 
 /* ---------- Buscar y reemplazar en el apunte (Ctrl+F) ---------- */
@@ -729,14 +970,14 @@ export function openFind(withReplace = false) {
     bar.id = 'findBar'; bar.className = 'find-bar'; bar.setAttribute('role', 'search');
     $('.pg-top').after(bar);
   }
-  bar.innerHTML = `<div class="find-row">${icon('search', { size: 16 })}<input id="findQ" type="text" placeholder="Buscar en el apunte" aria-label="Buscar en el apunte" value="${esc(S.find.q)}" autocomplete="off">
+  bar.innerHTML = `<div class="find-row"><input id="findQ" type="search" placeholder="Buscar en el apunte" aria-label="Buscar en el apunte" value="${esc(S.find.q)}" autocomplete="off" enterkeyhint="search">
       <span id="findCount" class="find-count muted small" aria-live="polite"></span>
-      <button type="button" class="iconbtn" data-act="find-prev" aria-label="Anterior" title="Anterior (Mayús+Enter)">${icon('arrow-up', { size: 16 })}</button>
-      <button type="button" class="iconbtn" data-act="find-next" aria-label="Siguiente" title="Siguiente (Enter)">${icon('arrow-down', { size: 16 })}</button>
-      <button type="button" class="iconbtn" data-act="find-rep" aria-label="Reemplazar" aria-pressed="${S.find.rep}" title="Reemplazar (Ctrl+H)">${icon('arrow-up-down', { size: 16 })}</button>
-      <button type="button" class="iconbtn" data-act="find-close" aria-label="Cerrar la búsqueda" title="Cerrar (Esc)">${icon('x', { size: 16 })}</button></div>
-    <div class="find-row" ${S.find.rep ? '' : 'hidden'}><span class="find-pad" aria-hidden="true"></span><input id="findR" placeholder="Reemplazar por" aria-label="Reemplazar por" value="${esc(S.find.r)}" autocomplete="off">
-      <button type="button" class="ghost small-btn" data-act="find-one">Reemplazar</button><button type="button" class="ghost small-btn" data-act="find-all">Todos</button></div>`;
+      <button type="button" class="iconbtn" data-act="find-prev" aria-label="Anterior" title="Anterior (Mayús+Enter)">${icon('chevron-up', { size: 18 })}</button>
+      <button type="button" class="iconbtn" data-act="find-next" aria-label="Siguiente" title="Siguiente (Enter)">${icon('chevron-down', { size: 18 })}</button>
+      <button type="button" class="link find-x" data-act="find-close" title="Cerrar (Esc)">Cerrar</button></div>
+    <div class="find-row"><input id="findR" type="text" placeholder="Cambiar por…" aria-label="Cambiar por" value="${esc(S.find.r)}" autocomplete="off">
+      <button type="button" class="ghost small-btn" data-act="find-one">Cambiar</button><button type="button" class="ghost small-btn" data-act="find-all">Todos</button></div>`;
+  document.body.classList.add('pg-finding');
   bar.hidden = false;
   const inp = $(withReplace && S.find.q ? '#findR' : '#findQ');
   inp.focus(); inp.select();
@@ -746,6 +987,7 @@ export function closeFind() {
   if (S.find) S.find.open = false;
   const bar = $('#findBar');
   if (bar) bar.remove();
+  document.body.classList.remove('pg-finding');
   if (window.CSS?.highlights) { CSS.highlights.delete('find'); CSS.highlights.delete('find-cur'); }
 }
 // Dónde aparece lo buscado: rangos del texto que se ve (sin las marcas del Markdown)
@@ -855,10 +1097,14 @@ export function gotoBlock(id) {
 /* ---------- Enlaces entre apuntes: [[Título]] ---------- */
 const findPageByTitle = t => [...S.pages.values()].find(p => sameTitle(p.title || '', t)) || [...S.pages.values()].find(p => sameTitle(pageTitle(p), t));
 export function openWiki(title) {
-  const t = String(title || '').trim();
+  const [t, sec] = String(title || '').split('#').map(x => x.trim());
   if (!t) return;
   const target = findPageByTitle(t);
-  if (target) return go('page', { pageId: target.id });
+  if (target) {
+    const h = sec && pageHeads(target).find(x => sameTitle(toPlain(x.text), sec));
+    if (h) S.focusBlock = h.id;
+    return go('page', { pageId: target.id });
+  }
   // Como en Obsidian: si no existe, se crea (en la misma carpeta)
   const here = curPage();
   newPage({ title: t, folder: here ? pageFolder(here) : undefined });
@@ -870,19 +1116,30 @@ export function wikiCheck(ed) {
   const caret = ed.selectionStart, before = ed.value.slice(0, caret);
   const m = /\[\[([^[\]|\n]{0,60})$/.exec(before);
   if (!m || ed.selectionEnd !== caret) return closeWikiMenu();
-  const q = m[1], fq = fold(q.trim());
-  const pages = [...S.pages.values()].filter(p => p.id !== S.pageId && (!fq || fold(pageTitle(p)).includes(fq)))
-    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || ''))).slice(0, 8);
-  const items = pages.map(p => ({ title: p.title?.trim() || pageTitle(p), icon: p.icon }));
-  if (q.trim() && !items.some(x => sameTitle(x.title, q))) items.push({ title: q.trim(), create: true });
-  if (!items.length) return closeWikiMenu();
+  const q = m[1], hash = q.indexOf('#');
+  let items;
+  if (hash >= 0) {
+    // «Apunte#Apartado»: los apartados de ese apunte
+    const target = findPageByTitle(q.slice(0, hash).trim()), fs = fold(q.slice(hash + 1).trim());
+    items = target ? pageHeads(target).filter(h => !fs || fold(toPlain(h.text)).includes(fs)).slice(0, 8)
+      .map(h => ({ title: `${target.title?.trim() || pageTitle(target)}#${toPlain(h.text).trim()}`, label: toPlain(h.text).trim(), icon: target.icon, where: target.title?.trim() || pageTitle(target), head: true })) : [];
+  } else {
+    const fq = fold(q.trim());
+    const pages = [...S.pages.values()].filter(p => p.id !== S.pageId && (!fq || fold(pageTitle(p)).includes(fq)))
+      .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || ''))).slice(0, 8);
+    items = pages.map(p => ({ title: p.title?.trim() || pageTitle(p), icon: p.icon, where: pageFolder(p) ? folderPath(S.folders, pageFolder(p)).map(f => f.name).join(' › ') : '' }));
+    if (q.trim() && !items.some(x => sameTitle(x.title, q))) items.push({ title: q.trim(), create: true });
+  }
+  if (!items.length && hash < 0) return closeWikiMenu();
   const same = S.wiki && S.wiki.start === m.index && S.wiki.blockId === ed.dataset.blockInput;
   S.wiki = { blockId: ed.dataset.blockInput, start: m.index, items, i: same ? Math.min(S.wiki.i, items.length - 1) : 0 };
   let el = $('#wikiMenu');
   if (!el) { el = document.createElement('div'); el.id = 'wikiMenu'; el.className = 'blk-menu'; el.setAttribute('role', 'listbox'); el.setAttribute('aria-label', 'Enlazar a un apunte'); document.body.appendChild(el); }
-  el.innerHTML = `<p class="ops-h">Enlazar a un apunte</p>${items.map((x, k) => `<button type="button" class="blk-item" role="option" aria-selected="${k === S.wiki.i}" data-wiki-pick="${k}">
-    <span class="blk-glyph" aria-hidden="true">${x.create ? icon('plus', { size: 15 }) : x.icon ? esc(x.icon) : icon('file-text', { size: 15 })}</span>
-    <span class="blk-txt"><b>${x.create ? `Crear «${esc(x.title)}»` : esc(x.title)}</b></span></button>`).join('')}`;
+  el.classList.add('sl-menu');
+  el.innerHTML = `<p class="sl-h">Enlazar a un apunte</p>${items.map((x, k) => `<button type="button" class="blk-item sl-row" role="option" aria-selected="${k === S.wiki.i}" data-wiki-pick="${k}">
+    <span class="bk-ic bk-${x.create ? 'more' : 'write'}" aria-hidden="true">${x.create ? icon('plus', { size: 16 }) : x.icon ? esc(x.icon) : icon(x.head ? 'heading-2' : 'file-text', { size: 16 })}</span>
+    <span class="sl-n">${x.create ? `＋ Crear el apunte «${esc(x.title)}»` : `${hlName(x.label || x.title, x.head ? q.slice(hash + 1).trim() : q.trim())}${x.where ? `<small>${esc(x.where)}</small>` : ''}`}</span></button>`).join('')}
+    <p class="sl-hint">Escribe <kbd>#</kbd> después del nombre para enlazar un apartado</p>`;
   el.hidden = false;
   const r = getSelection()?.rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : ed.getBoundingClientRect();
   const w = Math.min(300, innerWidth - 16), h = Math.min(el.scrollHeight, 340);
@@ -947,6 +1204,7 @@ document.addEventListener('change', e => {
 });
 // Un bloque pasa a editarse: su texto se cambia por un cuadro de texto
 export function editBlock(id, caret = null) {
+  if (readOn() || S.sugRev || S.bselMode) return;   // en Leer, tocar el texto no abre el teclado
   if (NO_TEXT.includes(curPage()?.blocks.find(x => x.id === id)?.type)) return;
   if (revealBlock(id)) return editBlock(id, caret);   // dentro de un apartado plegado: se despliega
   if (S.bsel) clearBlockSel();
@@ -964,7 +1222,7 @@ export function editBlockRaw(id, caret = null) {
   if (!b || !el) return;
   // En un párrafo vacío, a veces, un truco para que de lo que se escribe salgan tarjetas
   const tip = WRITE_TIPS[[...b.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % (WRITE_TIPS.length * 2)];
-  const ph = b.type === 'p' ? (tip && !b.text ? `Escribe algo · ${tip}` : BLOCK_PH + ' · / para más') : PH[b.type] || BLOCK_PH;
+  const ph = curPage() && isEmptyPage(curPage()) ? 'Escribe aquí' : b.type === 'p' ? (tip && !b.text ? `Escribe algo · ${tip}` : BLOCK_PH + ' · / para más') : PH[b.type] || BLOCK_PH;
   // Texto: el editor con formato (enseña el Markdown donde está el cursor). Código y tablas como texto: un cuadro de texto
   if (el.classList.contains('md')) {
     el.removeAttribute('data-edit-block');
@@ -1034,7 +1292,7 @@ export function blockKey(e) {
   // Menú de bloques abierto (/): las flechas lo recorren, Enter elige, Esc lo cierra
   if (S.blockMenu?.blockId === b.id && !$('#blockMenu')?.hidden) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); return moveBlockMenu(e.key === 'ArrowDown' ? 1 : -1); }
-    if (e.key === 'Enter' || e.key === 'Tab') { const it = blockMenuItems()[S.blockMenu.i]; if (it) { e.preventDefault(); return retypeBlock(b, it.type); } }
+    if (e.key === 'Enter' || e.key === 'Tab') { const it = blockMenuItems()[S.blockMenu.i]; if (it) { e.preventDefault(); countBlockUse(it.type); return retypeBlock(b, it.type); } }
     if (e.key === 'Escape') { e.preventDefault(); return closeBlockMenu(); }
   }
   // Lista de apuntes para enlazar abierta ([[)
@@ -1185,16 +1443,17 @@ document.addEventListener('selectionchange', () => {
   const bar = $('#selBar');
   if (!bar) return;
   bar.hidden = !S.pageSel;
-  if (!S.pageSel) { closeColorMenu(); closeFmtMore(); return; }
+  if (!S.pageSel) { closeFmtPanel(); return; }
   bar.classList.toggle('editing', !!document.activeElement?._live);
+  const tb = bar.querySelector('.sb-type'), kb = kindOf(curPage()?.blocks.find(x => x.id === S.pageSel.blockId)?.type || 'p');
+  if (tb) { tb.innerHTML = `${icon(kb.icon, { size: 16 })}<span>${esc(kb.name)}</span>${icon('chevron-down', { size: 14 })}`; tb.setAttribute('aria-label', `Tipo de bloque: ${kb.name}`); }
   // Los botones de formato, solo en texto (no en un código o una tabla escrita como texto)
   const b = curPage()?.blocks.find(x => x.id === S.pageSel.blockId);
   const canFmt = S.pageSel.end != null && b && !['code', 'table'].includes(b.type);
   bar.querySelector('.fmt-btns').hidden = !canFmt;
-  bar.querySelector('.selbar-sep').hidden = !canFmt;
   if (canFmt) {
     const on = marksAt(b.id === document.activeElement?.dataset?.blockInput ? document.activeElement.value : b.text, S.pageSel.at, S.pageSel.end);
-    document.querySelectorAll('#selBar [data-nfmt], #fmtMore [data-nfmt]').forEach(x => x.setAttribute('aria-pressed', String(!!on[x.dataset.nfmt])));
+    document.querySelectorAll('#selBar .fmt[data-nfmt], #fmtPanel .fp-b').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.nfmt !== 'color' && !!on[x.dataset.nfmt])));
   }
   placeSelBar();
 });
@@ -1210,8 +1469,7 @@ function placeSelBar() {
   const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
   const top = r.top - h - 10 > 56 ? r.top - h - 10 : r.bottom + 10;
   bar.style.left = `${left}px`; bar.style.top = `${top}px`;
-  const menu = $('#fmtColors');
-  if (menu && !menu.hidden) placeColorMenu();
+  placeFmtPanel();
 }
 addEventListener('scroll', () => { if (S.view === 'page') placeSelBar(); }, { passive: true });
 // En el móvil, justo encima del teclado. Si el navegador no dice dónde está el teclado, se queda abajo fija
@@ -1228,29 +1486,11 @@ try {
   window.visualViewport?.addEventListener('resize', onVV);
   window.visualViewport?.addEventListener('scroll', onVV);
 } catch { /* sin visualViewport: la barra se queda abajo */ }
-export function toggleFmtMore() {
-  const m = $('#fmtMore');
-  if (!m) return;
-  m.hidden = !m.hidden;
-  $('#selBar [data-act="fmt-more"]')?.setAttribute('aria-expanded', String(!m.hidden));
-}
-function closeFmtMore() { const m = $('#fmtMore'); if (m && !m.hidden) { m.hidden = true; $('#selBar [data-act="fmt-more"]')?.setAttribute('aria-expanded', 'false'); } }
-export function toggleColorMenu() {
-  const m = $('#fmtColors');
-  if (!m) return;
-  closeFmtMore();
-  m.hidden = !m.hidden;
-  $('#selBar [data-act="fmt-colors"]')?.setAttribute('aria-expanded', String(!m.hidden));
-  if (!m.hidden) placeColorMenu();
-}
-function closeColorMenu() { const m = $('#fmtColors'); if (m && !m.hidden) { m.hidden = true; $('#selBar [data-act="fmt-colors"]')?.setAttribute('aria-expanded', 'false'); } }
-function placeColorMenu() {
-  const m = $('#fmtColors'), btn = $('#selBar [data-act="fmt-colors"]');
-  if (!m || !btn) return;
-  const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
-  m.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
-  m.style.top = `${r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)}px`;
-}
+// (los nombres de antes: el «…» y la «A» abren el panel de formato)
+export const toggleFmtMore = () => toggleFmtPanel();
+export const toggleColorMenu = () => toggleFmtPanel();
+const closeFmtMore = closeFmtPanel, closeColorMenu = closeFmtPanel;
+const placeColorMenu = () => placeFmtPanel();
 // Negrita, cursiva, color… a lo seleccionado. Se escribe en Markdown: si el bloque se está editando, se ven las marcas
 export function formatSelection(kind, color = '') {
   const sel = S.pageSel || readPageSelection(), p = curPage();
@@ -1258,15 +1498,20 @@ export function formatSelection(kind, color = '') {
   const id = ed?.dataset.blockInput || sel?.blockId;
   const b = p?.blocks.find(x => x.id === id);
   if (!b || ['code', 'table'].includes(b.type)) return;
-  if (kind === 'color' || kind === 'bg') closeColorMenu();
-  closeFmtMore();
+  if (kind === 'color') rememberColor(color);
+  closeFmtPanel();
+  const mark = (src, x, y) => { const sp = specialFormat(kind, src, x, y); return sp === undefined ? toggleMark(src, x, y, kind, color) : sp; };
   if (ed) {
-    const r = toggleMark(ed.value, ed.selectionStart, ed.selectionEnd, kind, color);
+    const r = mark(ed.value, ed.selectionStart, ed.selectionEnd);
+    if (!r) return;
     liveSet(ed, r.text, r.a, r.b);
+    if (kind === 'wiki') wikiCheck(ed);
+    addFootnote();
     return;
   }
   if (!sel || sel.end == null) return;
-  const r = toggleMark(b.text, sel.at, sel.end, kind, color);
+  const r = mark(b.text, sel.at, sel.end);
+  if (!r) return;
   b.text = r.text;
   savePageSoon(p);
   // Se abre el bloque con lo formateado seleccionado: así se ven las marcas que se han puesto
@@ -1289,6 +1534,7 @@ document.addEventListener('keydown', e => {
 export function syncBlock(t, kind = 'cmd') {
   const p = curPage(), b = p?.blocks.find(x => x.id === t.dataset.blockInput);
   if (!b || b.text === t.value) return;
+  if (t.value.trim() && $('#pgStart')) { $('#pgStart').remove(); $('.pg-adds')?.removeAttribute('hidden'); }
   b.text = t.value;
   histRecord(kind);
   savePageSoon(p);
@@ -1319,10 +1565,10 @@ document.addEventListener('input', e => {
   if (e.target.id === 'findR') S.find.r = e.target.value;
 });
 // Que pulsar la barra no quite la selección ni cierre el bloque que se está editando
-const KEEP_SEL = '#selBar, .tbl-tools, #fmtColors, #fmtMore, .pg-hist, .nb-fold';
+const KEEP_SEL = '#selBar, #fmtPanel, #cvPanel, .tbl-tools, .pg-hist, .nb-fold';
 document.addEventListener('pointerdown', e => {
   if (e.target.closest?.(KEEP_SEL)) e.preventDefault();
-  else { closeColorMenu(); closeFmtMore(); }
+  else { closeColorMenu(); closeFmtMore(); if (S.convert && $('#cvPanel.is-drop')) closeConvert(false); }
 });
 // (algunos navegadores mueven el foco en el mousedown aunque se cancele el pointerdown)
 document.addEventListener('mousedown', e => { if (e.target.closest?.(KEEP_SEL)) e.preventDefault(); });
@@ -1396,9 +1642,29 @@ const GLYPH = { p: 'Aa', h1: 'H1', h2: 'H2', h3: 'H3', li: '•', ol: '1.', todo
 export const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 // El dibujo de cada tipo de bloque en los menús (imagen y destacado, con iconos de la app)
 const glyph = t => (t === 'img' ? icon('image', { size: 16 }) : t === 'callout' ? icon('lightbulb', { size: 16 }) : esc(GLYPH[t]));
+const MD = { h1: '#', h2: '##', h3: '###', li: '-', ol: '1.', todo: '[ ]', quote: '>', code: '```', hr: '---' };
+const USE_KEY = 'flaski-bloques-uso';
+const usage = () => { try { return JSON.parse(localStorage.getItem(USE_KEY) || '{}'); } catch { return {}; } };
+export function countBlockUse(type) { const u = usage(); u[type] = (u[type] || 0) + 1; try { localStorage.setItem(USE_KEY, JSON.stringify(u)); } catch { /* sin almacenamiento */ } }
+// Los tipos en el orden en que salen (con «Los que más usas» delante si no se filtra): [{ type, sec }]
 function blockMenuItems() {
-  const q = fold(S.blockMenu?.q);
-  return BLOCK_MENU.filter(it => !q || fold(it.label + ' ' + it.keys).includes(q));
+  const q = fold(S.blockMenu?.q || '');
+  const keysOf = t => { const m = BLOCK_MENU.find(x => x.type === t); return `${kindOf(t).name} ${m?.label || ''} ${m?.keys || ''}`; };
+  const all = KINDS.filter(k => BLOCK_MENU.some(m => m.type === k.type));
+  // Filtrando: primero los nombres que empiezan por lo escrito («/ta» → Tabla); si no hay, lo que lo lleve en sus palabras
+  if (q) {
+    const starts = all.filter(k => fold(k.name).split(/\s+/).some(w => w.startsWith(q)));
+    return (starts.length ? starts : all.filter(k => fold(keysOf(k.type)).includes(q))).map(k => ({ type: k.type, sec: '' }));
+  }
+  const u = usage(), top = Object.keys(u).filter(t => all.some(k => k.type === t)).sort((a, b) => u[b] - u[a]).slice(0, 4);
+  const fav = (top.length ? top : ['p', 'h2', 'li', 'todo']).map(t => ({ type: t, sec: 'Los que más usas' }));
+  return [...fav, ...GROUPS.flatMap(g => all.filter(k => k.group === g.id).map(k => ({ type: k.type, sec: g.name })))];
+}
+// El nombre con las letras que coinciden con lo escrito, en negrita
+function hlName(name, q) {
+  const f = fold(q || '');
+  const i = f ? fold(name).indexOf(f) : -1;
+  return i < 0 ? esc(name) : `${esc(name.slice(0, i))}<b>${esc(name.slice(i, i + f.length))}</b>${esc(name.slice(i + f.length))}`;
 }
 // mode: 'slash' (cambia el bloque donde se escribe «/») · 'append' (añade uno al final)
 export function openBlockMenu({ mode, blockId = null, q = '', anchor }) {
@@ -1409,15 +1675,25 @@ export function openBlockMenu({ mode, blockId = null, q = '', anchor }) {
   const items = blockMenuItems();
   if (!items.length) { el.hidden = true; return; }
   S.blockMenu.i = Math.min(S.blockMenu.i, items.length - 1);
-  el.innerHTML = items.map((it, k) => `<button type="button" class="blk-item" role="option" aria-selected="${k === S.blockMenu.i}" data-block-type="${it.type}">
-    <span class="blk-glyph" aria-hidden="true">${glyph(it.type)}</span>
-    <span class="blk-txt"><b>${esc(it.label)}</b><small>${esc(it.hint)}</small></span>${it.md ? `<kbd>${esc(it.md)}</kbd>` : ''}</button>`).join('');
+  el.classList.add('sl-menu');
+  let sec = null;
+  el.innerHTML = items.map((it, k) => {
+    const kd = kindOf(it.type), h = it.sec !== sec ? (sec = it.sec, it.sec ? `<p class="sl-h">${esc(it.sec)}</p>` : '') : '';
+    return `${h}<button type="button" class="blk-item sl-row" role="option" aria-selected="${k === S.blockMenu.i}" data-block-type="${it.type}">${kindTile(kd, 16)}
+      <span class="sl-n">${hlName(kd.name, S.blockMenu.q)}</span>${MD[it.type] ? `<kbd>${esc(MD[it.type])}</kbd>` : ''}</button>`;
+  }).join('');
   el.hidden = false;
-  // Debajo de donde se escribe; si no cabe, encima
-  const r = anchor.getBoundingClientRect(), h = Math.min(el.scrollHeight, 340), w = Math.min(300, innerWidth - 16);
-  el.style.width = w + 'px';
-  el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
-  el.style.top = (r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+  // En el móvil con el teclado abierto: una tarjeta encima de la barra del teclado (sin tapar la línea donde escribes).
+  // Si no, debajo de donde se escribe; si no cabe, encima
+  const onKb = document.body.classList.contains('pg-typing');
+  el.classList.toggle('on-kb', onKb);
+  if (onKb) { el.style.left = el.style.top = el.style.width = ''; }
+  else {
+    const r = anchor.getBoundingClientRect(), h = Math.min(el.scrollHeight, 340), w = Math.min(320, innerWidth - 16);
+    el.style.width = w + 'px';
+    el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    el.style.top = (r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+  }
   el.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
 }
 function moveBlockMenu(d) {
@@ -1432,6 +1708,7 @@ export function closeBlockMenu() { S.blockMenu = null; const el = $('#blockMenu'
 export function chooseBlockType(type) {
   const p = curPage(), m = S.blockMenu;
   if (!p || !m) return;
+  countBlockUse(type);
   if (m.mode === 'slash') { const b = p.blocks.find(x => x.id === m.blockId); if (b) retypeBlock(b, type); return; }
   // Al final: se aprovecha el último bloque si es un párrafo vacío
   const open = document.querySelector('[data-block-input]');
@@ -1584,6 +1861,7 @@ export function exportSheet() {
   const imgs = pageImageIds(p).length;
   openSheet(`<h2>Exportar «${esc(pageTitle(p))}»</h2>
     <ul class="list linklist">
+      <li><button class="row-link" data-act="page-copy-md">${icon('copy', { size: 20 })}<span><b>Copiar como texto</b><small>Con títulos, listas y tablas en Markdown, para pegarlo donde quieras</small></span></button></li>
       ${opt('docx', 'file-text', 'Word (.docx)', 'Con títulos, viñetas, tablas, colores e imágenes. Se abre en Word, Google Docs o Pages')}
       ${opt('pdf', 'download', 'PDF', 'Se abre la ventana de imprimir: elige «Guardar como PDF»')}
       ${opt('md', 'code', `Markdown${imgs ? ' (.zip con las imágenes)' : ' (.md)'}`, 'Para abrirlo en otras aplicaciones de notas. Conserva el formato y los enlaces [[ ]]')}
@@ -1749,6 +2027,71 @@ let importInto = false;
 export const setImportInto = v => { importInto = v; };
 $('#noteFile').addEventListener('change', e => { const f = e.target.files; if (f?.length) importNoteFiles(f, importInto); e.target.value = ''; });
 // Crear una tarjeta (o un hueco) con lo seleccionado en los apuntes, ya vinculada a su bloque
+// «Hueco»: la pregunta de huecos se crea al momento (sin hoja), con «Deshacer» y «Ver»
+export async function clozeNow() {
+  const sel = S.pageSel, p = curPage();
+  if (!sel || !p) return;
+  const deckId = p.deck_id && S.decks.has(p.deck_id) ? p.deck_id : [...S.decks.values()].find(d => !d.archived)?.id;
+  if (!deckId) return cardFromSelection('cloze');   // sin listas: la hoja deja crear una
+  const open = document.querySelector('[data-block-input]');
+  if (open) commitBlockEl(open);
+  const b = p.blocks.find(x => x.id === sel.blockId), text = sel.text.trim();
+  if (!b || !text) return;
+  const sentence = sentences(b.text).find(x => x.includes(text));
+  const x = sentence && sentence !== b.text.trim() ? clozeFrom(sentence, text) : clozeFrom(b.text, text, sel.at);
+  if (!x) return cardFromSelection('cloze');
+  getSelection()?.removeAllRanges();
+  S.pageSel = null;
+  let made;
+  try { made = await saveNote({ type: getType('cloze'), fields: { x }, deckId, source: { page_id: p.id, block_id: b.id } }); } catch (err) { return fail(err); }
+  saveSnapSoon();
+  if (curPage() === p) redrawBlocks();
+  toastAction('Hueco creado', 'Deshacer', async () => {
+    for (const c of made) { S.cards.delete(c.id); S.progress.delete(c.id); await api.deleteCard(c.id).catch(() => {}); }
+    saveSnapSoon();
+    if (curPage() === p) redrawBlocks();
+  }, { second: { label: 'Ver', fn: () => made[0] && blockCardsSheet(b.id) } });
+}
+// «Estudiar · N» de arriba, al día (al crear o borrar preguntas sin volver a pintar el apunte)
+function refreshStudy() {
+  const p = curPage(), top = $('#pgTop');
+  if (!p || !top || S.session) return;
+  const scope = `page:${p.id}`, total = [...pageCards(p.id).values()].reduce((s, l) => s + l.length, 0);
+  const pend = total ? pendingIn(scope) : 0;
+  let btn = top.querySelector('.pg-study');
+  if (!pend) { btn?.remove(); return; }
+  if (!btn) { top.insertAdjacentHTML('beforeend', `<button type="button" class="primary small-btn pg-study" data-start="${scope}"></button>`); btn = top.querySelector('.pg-study'); }
+  btn.textContent = `Estudiar · ${pend}`;
+  btn.setAttribute('aria-label', `Estudiar este apunte: ${plural(pend, 'pregunta', 'preguntas')}${pend < total ? ' hoy' : ''}`);
+}
+// Lo que es hueco en alguna pregunta del bloque, marcado en el texto (lavanda con una línea azul debajo)
+function paintGaps() {
+  if (!window.CSS?.highlights || !window.Highlight) return;
+  const p = curPage();
+  if (!p || rvOn(p)) { CSS.highlights.delete('gap'); return; }
+  const cards = pageCards(p.id), ranges = [];
+  for (const nb of document.querySelectorAll('#pgBlocks .nb')) {
+    const list = cards.get(nb.dataset.block) || [];
+    const gaps = list.filter(c => ['cloze', 'clozechoice'].includes(c.type_id)).flatMap(c => [...String(c.fields?.x || '').matchAll(/\{\{(.+?)(?:::.+?)?\}\}/g)].map(m => toPlain(m[1]).trim())).filter(Boolean);
+    if (!gaps.length) continue;
+    const root = nb.querySelector('.nb-text.md');
+    if (!root || root.matches('[data-block-input]')) continue;
+    const nodes = [];
+    let text = '';
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const n = w.currentNode; if (n.parentElement.closest('.mk, rt')) continue; nodes.push({ n, at: text.length }); text += n.data; }
+    const at = x => { let j = nodes.length - 1; while (j > 0 && nodes[j].at > x) j--; return [nodes[j].n, x - nodes[j].at]; };
+    const end = x => { let j = nodes.length - 1; while (j > 0 && nodes[j].at >= x) j--; return [nodes[j].n, x - nodes[j].at]; };
+    for (const g of new Set(gaps)) {
+      const k = text.indexOf(g);
+      if (k < 0 || !nodes.length) continue;
+      const r = document.createRange();
+      r.setStart(...at(k)); r.setEnd(...end(k + g.length));
+      ranges.push(r);
+    }
+  }
+  CSS.highlights.set('gap', new Highlight(...ranges));
+}
 export function cardFromSelection(kind) {
   const sel = S.pageSel, p = curPage();
   if (!sel || !p) return;
@@ -1772,13 +2115,28 @@ export function cardFromSelection(kind) {
   if (!prefill) prefill = deckLang(deckId) ? { typeId: 'vocab', fields: { w: text } } : { typeId: 'basic', fields: { q: ask, a: text } };
   getSelection()?.removeAllRanges();
   S.pageSel = null;
-  cardForm(null, { deckId, prefill, source: { page_id: p.id, block_id: b.id } });
+  questionSheet({ deckId, prefill, source: { page_id: p.id, block_id: b.id } });
 }
-export function blockCardsSheet(blockId) {
-  const list = cardList().filter(c => c.page_id === S.pageId && c.block_id === blockId);
-  openSheet(`<h2>Preguntas de esta parte</h2>
-    <ul class="list">${list.map(c => `<li><button class="row" data-card="${c.id}"><span class="f">${fmt(c.front)}</span>${statusChip(c.id)}<span class="b">${fmt(c.back)}</span></button></li>`).join('')}</ul>
-    <div class="btnrow"><span class="spacer"></span><button class="ghost" data-act="close-sheet">Cerrar</button></div>`);
+export function blockCardsSheet(blockId, sec = null) {
+  const p = curPage(), b = p?.blocks.find(x => x.id === blockId);
+  if (!p || !b) return;
+  const isSec = sec ?? ['h1', 'h2', 'h3'].includes(b.type);
+  const ids = new Set(isSec ? sectionIds(p.blocks, blockId) : [blockId]);
+  const list = cardList().filter(c => c.page_id === p.id && ids.has(c.block_id));
+  const scope = `page:${p.id}:${blockId}`, pend = list.length ? pendingIn(scope) : 0, now = Date.now();
+  const when = c => { const pr = S.progress.get(c.id), st = statusOf([c]); return !pr ? 'Sin estudiar' : pr.due <= now ? `${statusLabel(st)} · toca hoy` : `${statusLabel(st)} · vuelve en ${fmtWhen(pr.due, now).replace(/^(\d+) d$/, (m, d) => (d === '1' ? '1 día' : `${d} días`))}`; };
+  openSheet(`<h2>${isSec ? esc(toPlain(b.text) || 'Este apartado') : 'Preguntas de esta parte'}</h2>
+    <ul class="bq-list">${list.map(c => `<li class="bq"><span class="bq-dot st-${statusOf([c])}" aria-hidden="true"></span><span class="bq-t"><b>${fmt(c.front)}</b><span class="bq-a">${fmt(c.back)}</span><small>${esc(when(c))}</small></span>
+      <button type="button" class="iconbtn bq-edit" data-qc-card="${c.id}" aria-label="Editar la pregunta" title="Editar">${icon('pencil', { size: 18 })}</button></li>`).join('')}</ul>
+    <div class="btnrow bq-foot"><button type="button" class="ghost" data-act="bq-more" data-block="${blockId}">＋ Otra</button><span class="spacer"></span>
+      ${pend ? `<button type="button" class="primary" data-start="${scope}">${isSec ? 'Estudiar este apartado' : `Estudiar ${pend === 1 ? 'esta' : `estas ${pend}`}`}</button>` : '<span class="muted small">Todo al día</span>'}</div>`);
+}
+// «＋ Otra»: una pregunta más de esa parte
+export function blockCardMore(blockId) {
+  const p = curPage();
+  if (!p) return;
+  const deckId = p.deck_id && S.decks.has(p.deck_id) ? p.deck_id : [...S.decks.values()].find(d => !d.archived)?.id;
+  questionSheet({ deckId, source: { page_id: p.id, block_id: blockId } });
 }
 // Móvil: mientras escribes en un apunte con el teclado abierto, la barra de abajo se esconde (taparía la línea
 // que estás editando). Con el teclado cerrado vuelve, aunque el cursor siga en el bloque
@@ -1786,5 +2144,126 @@ const typingIn = el => !!el?.closest?.('#pgBlocks, .pg-head') && (el.isContentEd
 const kbOpen = () => { try { return !!window.visualViewport && visualViewport.height < innerHeight - 120; } catch { return false; } };
 const syncTyping = (el = document.activeElement) => document.body.classList.toggle('pg-typing', typingIn(el) && kbOpen());
 document.addEventListener('focusin', e => syncTyping(e.target));
+// Escribiendo en un bloque: la barra de arriba cambia (deshacer, rehacer, «Guardado» y «…») y la del teclado dice el tipo
+let writingOff = 0;
+document.addEventListener('focusin', e => {
+  if (S.view !== 'page' || !e.target.closest?.('#pgBlocks')) return;
+  clearTimeout(writingOff);
+  document.body.classList.add('pg-writing');
+  drawKbBar();
+});
+document.addEventListener('focusout', () => {
+  clearTimeout(writingOff);
+  writingOff = setTimeout(() => { if (!typingBlock()) { document.body.classList.remove('pg-writing'); if (S.convert) closeConvert(false); } }, 60);
+});
+// Dónde está el cursor en el bloque que se escribe
+const caretIn = el => (el?._live ? selOffsets(el) : el?.matches?.('textarea[data-block-input]') ? { a: el.selectionStart, b: el.selectionEnd } : null);
+// Cambiar el tipo del bloque donde se escribe, con su texto y el cursor donde estaba
+export function changeType(b, type, caret = null) {
+  const el = document.activeElement, p = curPage();
+  if (!b || !p || b.type === type) return;
+  const o = caret || caretIn(el);
+  if (el?.matches?.('[data-block-input]')) commitBlockEl(el);
+  // Los de «Todos los bloques» que no son un tipo: un enlace, un ejemplo o una tabla de vocabulario
+  if (type === 'x-link') {
+    redrawBlocks(b.id, o ? { a: o.a, b: o.a } : b.text.length);
+    const ed = document.querySelector(`[data-block-input="${b.id}"]`), at = o ? o.a : b.text.length;
+    if (ed?._live) { liveSet(ed, b.text.slice(0, at) + '[[' + b.text.slice(at), at + 2); wikiCheck(ed); }
+    return;
+  }
+  if (type === 'x-example') { const r = changeType(b, 'callout', o); b.icon = '✏️'; savePageSoon(p); redrawBlocks(b.id, o ? { a: o.a, b: o.b } : b.text.length); return r; }
+  if (type === 'x-vocab') {
+    const nb = newBlock();
+    p.blocks.splice(p.blocks.indexOf(b) + (b.text.trim() ? 1 : 0), b.text.trim() ? 0 : 1, nb);
+    return retypeBlock(nb, 'table', '| Palabra | Significado |\n| --- | --- |\n|  |  |');
+  }
+  if (CONVERT.includes(b.type) && CONVERT.includes(type)) {
+    histRecord();
+    convertBlocks([b.id], type);
+    histRecord();
+    return redrawBlocks(b.id, o ? { a: o.a, b: o.b } : b.text.length);
+  }
+  // Tabla, imagen o separador: en su sitio si el bloque está vacío; si no, debajo
+  if (!b.text.trim()) return retypeBlock(b, type);
+  const nb = newBlock(), i = p.blocks.indexOf(b);
+  p.blocks.splice(i + 1, 0, nb);
+  retypeBlock(nb, type);
+}
+/* ---------- «Convertir en»: en el sitio del teclado ---------- */
+// El teclado se esconde (inputmode «none») pero el cursor sigue en el bloque; al elegir, el bloque cambia y vuelve
+export function toggleConvert(from = null) {
+  if (S.convert) return closeConvert();
+  const el = document.activeElement;
+  const b = typingBlock() || (S.pageSel && curPage()?.blocks.find(x => x.id === S.pageSel.blockId));
+  if (!b) return;
+  S.convert = { blockId: b.id, caret: caretIn(el) || (S.pageSel?.end != null ? { a: S.pageSel.at, b: S.pageSel.end } : null) };
+  if (el?.matches?.('[data-block-input]')) el.setAttribute('inputmode', 'none');
+  let pn = $('#cvPanel');
+  if (!pn) { pn = document.createElement('div'); pn.id = 'cvPanel'; pn.className = 'cv-panel'; pn.setAttribute('role', 'dialog'); pn.setAttribute('aria-label', 'Convertir el bloque'); document.body.appendChild(pn); }
+  pn.innerHTML = convertHTML(b.type);
+  pn.hidden = false;
+  // Desde la barra flotante del ordenador: un desplegable debajo de ella
+  const fl = from && $('#selBar.float');
+  pn.classList.toggle('is-drop', !!fl);
+  if (fl) { const r = fl.getBoundingClientRect(); pn.style.left = `${Math.max(8, Math.min(innerWidth - 408, r.left))}px`; pn.style.top = `${r.bottom + 6}px`; }
+  else { pn.style.left = pn.style.top = ''; }
+  document.body.classList.toggle('pg-converting', !fl);
+  drawKbBar();
+}
+export function closeConvert(back = true) {
+  const c = S.convert;
+  S.convert = null;
+  const pn = $('#cvPanel');
+  if (pn) pn.hidden = true;
+  document.body.classList.remove('pg-converting');
+  const el = document.querySelector('[data-block-input][inputmode="none"]');
+  if (el) { el.removeAttribute('inputmode'); if (back && c) redrawBlocks(c.blockId, c.caret || undefined); }
+  drawKbBar();
+}
+// «⋯ Todos»: la hoja con buscador (el cursor, ya en el buscador)
+export function openAllBlocks() {
+  const c = S.convert, b = c && curPage()?.blocks.find(x => x.id === c.blockId);
+  if (!b) return;
+  S.convertFor = c;
+  closeConvert(false);
+  openSheet(`<h2>Todos los bloques</h2>
+    <input type="search" id="abSearch" class="ab-search" placeholder="Busca un bloque" aria-label="Buscar un bloque" autocomplete="off" enterkeyhint="go">
+    <div id="abList" class="ab">${allBlocksHTML(b.type)}</div>`);
+  setTimeout(() => $('#abSearch')?.focus(), 30);
+}
+export function filterAllBlocks(q) {
+  const c = S.convertFor, b = c && curPage()?.blocks.find(x => x.id === c.blockId), el = $('#abList');
+  if (el && b) el.innerHTML = allBlocksHTML(b.type, q);
+}
+// Elegir en «Convertir en» o en «Todos los bloques»
+export function pickConvert(type) {
+  const c = S.convert || S.convertFor, b = c && curPage()?.blocks.find(x => x.id === c.blockId);
+  S.convertFor = null;
+  if (S.convert) { S.convert = null; $('#cvPanel').hidden = true; document.body.classList.remove('pg-converting'); document.querySelector('[data-block-input][inputmode="none"]')?.removeAttribute('inputmode'); }
+  if (!$('#sheet').hidden) closeSheet();
+  if (b) changeType(b, type, c.caret);
+}
+// La barra del teclado: sangría, Tab en el código, filas y columnas de una tabla
+export function kbTool(act) {
+  const b = typingBlock(), el = document.activeElement;
+  if (!b || !el) return;
+  if (act === 'kb-row' || act === 'kb-col') return tableAction(b.id, act === 'kb-row' ? 'row-below' : 'col-right');
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: act === 'kb-outdent', bubbles: true, cancelable: true }));
+  setTimeout(drawKbBar, 0);
+}
+// «＋ Pregunta»: con texto seleccionado, la pregunta de eso; si no, la del bloque entero
+export function kbCard() {
+  const b = typingBlock();
+  if (!b) return;
+  if (!S.pageSel?.text?.trim()) S.pageSel = { blockId: b.id, text: toPlain(b.text), at: 0 };
+  cardFromSelection('card');
+}
+// Mantener pulsado el tipo: el cambio rápido (deslizar hasta un tipo y soltar)
+let quickAt = 0;
+export const quickJust = () => Date.now() - quickAt < 500;
+document.addEventListener('pointerdown', e => { if (quickStart(e, changeType)) e.target.closest('.kb-type')?.setPointerCapture?.(e.pointerId); });
+document.addEventListener('pointermove', e => { if (quickMove(e)) e.preventDefault(); });
+document.addEventListener('pointerup', () => { if (quickEnd()) quickAt = Date.now(); });
+document.addEventListener('pointercancel', quickCancel);
 document.addEventListener('focusout', e => syncTyping(e.relatedTarget));
 try { window.visualViewport?.addEventListener('resize', () => syncTyping()); } catch { /* sin visualViewport: la barra no se esconde */ }

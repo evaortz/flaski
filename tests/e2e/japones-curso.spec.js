@@ -1,6 +1,6 @@
 // Explorar › Idiomas › «JLPT N5 · Gramática»: doce apuntes con sus preguntas, cada una unida a su apartado, en la
 // carpeta «JLPT N5»; añadirlo dos veces no repite nada
-import { test, expect, openApp, nav } from './fixtures.js';
+import { test, expect, openApp, nav, pageMenu } from './fixtures.js';
 
 test('JLPT N5 · Gramática: se ve en Explorar, se añaden los 16 apuntes (12 de gramática y 4 textos) con sus preguntas y no se repiten', async ({ page }) => {
   await openApp(page);
@@ -34,7 +34,8 @@ test('JLPT N5 · Gramática: se ve en Explorar, se añaden los 16 apuntes (12 de
   await page.locator('#sheetBody [data-ex="open-curso"]').click();
   await expect(page.locator('#pgTitle')).toHaveText('1 · Presentarse');
   expect(await page.evaluate(async () => { const { S } = await import('/js/comun.js'); return [...S.pages.values()].filter(p => /^\d+ · /.test(p.title)).length; })).toBe(12);
-  // Los textos para leer: con su botón «Leer»
+  // Los textos para leer: con «Cuánto entiendes» en el «…»
   await page.evaluate(async () => { const { S } = await import('/js/comun.js'); const { go } = await import('/js/app.js'); go('page', { pageId: [...S.pages.values()].find(p => p.title.startsWith('Leer N5 · 1')).id }); });
-  await expect(page.locator('#main [data-act="ja-leer"]')).toBeVisible();
+  await pageMenu(page);
+  await expect(page.locator('#sheetBody [data-act="ja-leer"]')).toBeVisible();
 });

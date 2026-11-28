@@ -94,12 +94,11 @@ test('atajo «a >> b»: Enter crea la pregunta unida a su línea; «<>» crea la
   await expect.poll(async () => (await stored(page)).cards.filter(c => c.type_id === 'basic').map(c => c.back)).toEqual(['libros']);
 });
 
-test('móvil: el botón «pregunta» de la barra sobre el teclado escribe « >> »', async ({ page, seed }) => {
+test('escribir « >> » en un bloque propone la pregunta «a → b»', async ({ page, seed }) => {
   await notes(page, seed, '# Ciudad\n\nokul');
   await page.locator('#pgBlocks .nb', { hasText: 'okul' }).locator('.nb-text').click();
   await page.keyboard.press('End');
-  await page.evaluate(() => document.querySelector('[data-act="qs-insert"]').click());
-  await page.keyboard.type('escuela');
+  await page.keyboard.type(' >> escuela');
   await expect(page.locator('[data-block-input]')).toHaveText('okul >> escuela');
   await expect(page.locator('#qsHint')).toContainText('okul → escuela');
 });
@@ -110,8 +109,7 @@ test('Repasar no tapa las negritas que acaban en «:» y la pregunta de abajo no
   await page.locator('#pgBlocks .nb', { hasText: 'tres poderes' }).locator('.nb-text').click();
   await page.locator('[data-block-input]').evaluate(t => { const w = 'Estructura:', k = t.value.indexOf(w); t.setSelectionRange(k, k + w.length); document.dispatchEvent(new Event('selectionchange')); });
   await page.locator('#selBar [data-act="sel-cloze"]').click();
-  await page.locator('.ed-foot button[type="submit"], #sheetBody button[type="submit"]').first().click();
-  await expect(page.locator('#sheet')).toBeHidden();
+  await expect(page.locator('#toast')).toContainText('Hueco creado');   // «Hueco»: al momento, sin hoja
   await page.keyboard.press('Escape');
   await page.locator('[data-act="pg-mode"][data-mode="review"]').click();
   await expect(page.locator('#pgBlocks .rv-gap')).toHaveCount(2);                       // «1978» y el hueco; «Referéndum:» no
@@ -138,10 +136,10 @@ test('salir de Repasar a mitad con fallos que no son pregunta: se proponen como 
   await expect(page.locator('#sheetBody')).toContainText('«Manzanares»');
 });
 
-test('Repasar: se sale con «✕ Salir de repasar», con el botón atrás y la barra «Escribir | Repasar» sigue a la vista al bajar @ambos', async ({ page, seed }) => {
+test('Repasar: se sale con «✕ Salir de repasar» y con el botón atrás; al bajar, «Salir de repasar» sigue a la vista @ambos', async ({ page, seed }) => {
   const long = Array.from({ length: 40 }, (_, i) => `Frase ${i + 1} con **dato ${i + 1}** para repasar.`).join('\n\n');
   await notes(page, seed, `# Largo\n\n${long}`);
-  const write = page.locator('.pg-top [data-act="pg-mode"][data-mode="write"]');
+  const write = page.locator('.pg-mode [data-mode="write"]');
   // ✕ Salir de repasar (en el panel de «Destapar» en el móvil; en el panel de al lado en el ordenador)
   await page.locator('[data-act="pg-mode"][data-mode="review"]').click();
   await page.locator('.rv-quit:visible').click();
@@ -152,7 +150,6 @@ test('Repasar: se sale con «✕ Salir de repasar», con el botón atrás y la b
   await expect(page.locator('.rv-gap')).toHaveCount(40);
   await page.locator('.rv-gap').last().scrollIntoViewIfNeeded();
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(400);
-  await expect(write).toBeInViewport();
   await expect(page.locator('.rv-quit:visible')).toBeInViewport();
   // El botón atrás sale de Repasar y se queda en el apunte
   await page.goBack();

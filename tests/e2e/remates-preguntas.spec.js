@@ -1,5 +1,5 @@
 // Remates del editor de una pregunta (fase 8) y de la barra del apunte: cada uno con su prueba para que no vuelva
-import { test, expect, openApp, openDeck, openPage, newCard } from './fixtures.js';
+import { test, expect, openApp, openDeck, openPage, newCard, pageMenu } from './fixtures.js';
 
 const NOTES = '# Por qué se te olvidan las cosas (y cómo evitarlo)\n\n## La Revolución\n\nEl Terror lo dirigió Robespierre entre 1793 y 1794.';
 // Lo mismo para casi todas: así se construye una sola vez por proceso
@@ -63,7 +63,9 @@ test('crear desde una selección: la pregunta es la frase con el hueco', async (
   await seed(HISTORIA);
   await openApp(page);
   await openPage(page, TITLE);
+  await pageMenu(page, 'page-details');
   await expect(page.locator('#pgDeck option:checked')).toHaveText('Historia');
+  await page.locator('#sheetBody [data-act="close-sheet"]').click();
   await select(page, 'Robespierre');
   await page.locator('#selBar [data-act="sel-card"]').click();
   await page.locator('[data-set-type="basic"]').click();
@@ -71,25 +73,20 @@ test('crear desde una selección: la pregunta es la frase con el hueco', async (
   await expect(page.locator('#fld-a')).toHaveValue('Robespierre');
 });
 
-test('móvil: en la barra de lo seleccionado cabe «Hecho»', async ({ page, seed }, info) => {
+test('móvil: en la barra de lo seleccionado cabe todo (B, I, A, «…» y «Hueco | ＋ Pregunta»)', async ({ page, seed }, info) => {
   test.skip(info.project.name !== 'movil', 'solo en el móvil');
   await seed({ pages: [{ md: NOTES }] });
   await openApp(page);
   await openPage(page, TITLE);
   await select(page, 'Robespierre');
-  // «Hecho» sale mientras escribes con el teclado abierto: aquí se fuerza para medir que cabe todo
-  await page.locator('#selBar .sb-done').evaluate(b => { b.style.display = 'inline-flex'; });
   expect(await fits(page, '#selBar')).toEqual({ inside: true, overlap: false, scroll: false });
 });
 
-test('apunte a 800 px: «Sugerir preguntas» solo con icono y la ruta cortada en palabra entera @ambos', async ({ page, seed }) => {
-  await page.setViewportSize({ width: 800, height: 900 });
+test('apunte a 1000 px: la cabecera en una fila y la ruta cortada en palabra entera @ambos', async ({ page, seed }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
   await seed({ pages: [{ md: NOTES }] });
   await openApp(page);
   await openPage(page, TITLE);
-  const sug = page.locator('.pg-top .pg-suggest');
-  await expect(sug).toHaveAttribute('aria-label', 'Sugerir preguntas');
-  await expect(sug.locator('span')).toBeHidden();
   expect(await fits(page, '.pg-top')).toMatchObject({ overlap: false });
   const cur = page.locator('.pg-top .crumb-cur');
   const text = await cur.textContent();

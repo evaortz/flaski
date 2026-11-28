@@ -1,6 +1,6 @@
 // Sugerencias: actualizar tras cambiar el apunte, descartar, la ✨ de los bloques y los consejos
 import { readFileSync } from 'node:fs';
-import { test, expect, openApp, openPage, openDeck } from './fixtures.js';
+import { test, expect, openApp, openPage, openDeck, pageMenu } from './fixtures.js';
 
 // Un apunte ya hecho (el primer «# » es su título), abierto
 async function withPage(page, seed, md) {
@@ -11,7 +11,7 @@ async function withPage(page, seed, md) {
 
 test('actualizar las sugerencias tras cambiar el apunte, conservando lo retocado; descartar', async ({ page, seed }) => {
   await withPage(page, seed, '# Célula\n\nCélula: unidad básica de la vida.\n\nLa **membrana** protege a la célula.');
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug')).toHaveCount(2);
   // Retocar una
   await page.locator('[data-sug-open]').first().click();
@@ -24,7 +24,7 @@ test('actualizar las sugerencias tras cambiar el apunte, conservando lo retocado
   await page.keyboard.press('End'); await page.keyboard.press('Enter');
   await page.locator('[data-block-input]').pressSequentially('Mitocondria: produce la energía de la célula.');
   await page.keyboard.press('Escape');
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug')).toHaveCount(3);
   await expect(page.locator('.sug').first()).toContainText('La unidad más pequeña de la vida');
   await page.locator('[data-act="sug-refresh"]').click();
@@ -38,23 +38,32 @@ test('actualizar las sugerencias tras cambiar el apunte, conservando lo retocado
   await expect(page.locator('.sug')).toHaveCount(3);
 });
 
-test('la ✨ marca en el apunte lo que da tarjetas (también al escribir) y abre las de esa parte', async ({ page, seed }) => {
+test('bajo el título, «N preguntas posibles · Revisar» (también al escribir); «Revisar» subraya y enseña su tarjeta', async ({ page, seed }) => {
   await withPage(page, seed, '# Biología\n\nUn texto cualquiera sin nada especial.');
-  await expect(page.locator('#pgBlocks .nb-sugdot')).toHaveCount(0);
+  await expect(page.locator('#pgSugNote')).toBeHidden();
   await page.locator('#pgBlocks .nb').last().locator('.nb-text').click();
   await page.keyboard.press('End'); await page.keyboard.press('Enter');
   await page.locator('[data-block-input]').pressSequentially('Ribosoma: fabrica las proteínas.');
-  await expect(page.locator('#pgBlocks .nb-sugdot')).toHaveCount(1);
+  await expect(page.locator('#pgSugNote')).toContainText('1 pregunta posible');
   await page.keyboard.press('Escape');
-  await page.locator('#pgBlocks .nb-sugdot').click();
-  await expect(page.locator('.sug-only')).toBeVisible();
-  await expect(page.locator('.sug')).toHaveCount(1);
-  await expect(page.locator('.sug .sug-src')).toContainText('Ribosoma: fabrica las proteínas.');
+  await page.locator('#pgSugNote [data-act="sug-review"]').click();
+  await expect(page.locator('#sgStrip')).toContainText('Toca lo subrayado · 1 posible');
+  expect(await page.evaluate(() => [...(CSS.highlights.get('sug') || [])].map(r => r.toString()))).toEqual(['fabrica las proteínas.']);
+  // Tocar lo subrayado: su tarjeta, con «1 de 1»
+  const r = await page.evaluate(() => { const x = [...CSS.highlights.get('sug')][0].getBoundingClientRect(); return { x: x.left + x.width / 2, y: x.top + x.height / 2 }; });
+  await page.mouse.click(r.x, r.y);
+  await expect(page.locator('#sgCard')).toContainText('1 de 1');
+  await expect(page.locator('#sgCard .sg-q')).toContainText('ribosoma');
+  await expect(page.locator('[data-block-input]')).toHaveCount(0);           // revisando no se edita
+  await page.locator('#sgCard [data-act="sug-make"]').click();
+  await expect(page.locator('#pgBlocks .nb-cards')).toHaveCount(1);
+  await expect(page.locator('#sgStrip')).toHaveCount(0);                      // tras la última, se acaba
+  expect(await page.evaluate(() => CSS.highlights.has('sug'))).toBe(false);
 });
 
 test('sin sugerencias: consejos según cómo está escrito el apunte y cómo se eligen', async ({ page, seed }) => {
   await withPage(page, seed, `# Tema\n\n${'Esto es una frase larga sobre el tema que no tiene nada destacado ni ninguna definición. '.repeat(4)}\n\n- uno\n- dos`);
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug-tips')).toContainText('párrafo largo');
   await expect(page.locator('.sug-tips')).toContainText('viñetas');
   await expect(page.locator('.sug-how')).toHaveAttribute('open', '');
@@ -62,19 +71,19 @@ test('sin sugerencias: consejos según cómo está escrito el apunte y cómo se 
 
 test('el género de las palabras se carga al abrir las sugerencias: «¿Cuántas legiones…?», no «¿Cuántos…?»', async ({ page, seed }) => {
   await withPage(page, seed, '# Roma\n\nEl ejército tiene seis legiones.');
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug .f')).toHaveText(['¿Cuántas legiones tiene el ejército?']);
 });
 
 test('la hoja pregunta los términos («¿Qué es el efecto de espaciado?») y la tabla «Pregunta | Respuesta» sin «→ respuesta»', async ({ page, seed }) => {
   await withPage(page, seed, '# Memoria\n\n**Efecto de espaciado:** se recuerda mejor lo que se repasa repartido en el tiempo.\n\n| Pregunta | Respuesta |\n|---|---|\n| ¿Quién estudió la curva del olvido? | Ebbinghaus |');
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug .f')).toHaveText(['¿Qué es el efecto de espaciado?', '¿Quién estudió la curva del olvido?']);
 });
 
 test('una sugerencia por dato: las otras formas de preguntarlo van plegadas y se cambia a una con un toque', async ({ page, seed }) => {
   await withPage(page, seed, '# Constitución\n\nLa forma política del Estado español es la **Monarquía parlamentaria**.\n\n| Pregunta | Respuesta |\n|---|---|\n| ¿Cuál es la forma política del Estado? | La Monarquía parlamentaria |');
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug')).toHaveCount(1);
   const alts = page.locator('.sug-alts');
   await expect(alts.locator('summary')).toHaveText('Otras formas de preguntarlo (1)');
@@ -102,13 +111,13 @@ test('una sugerencia por dato: las otras formas de preguntarlo van plegadas y se
 
 test('huecos cortos: la hoja enseña solo el trozo de la frase con el hueco, y ningún hueco en un verbo', async ({ page, seed }) => {
   await withPage(page, seed, '# Constitución\n\nLa Constitución se fundamenta en la unidad de la Nación española, patria común e indivisible de todos los españoles, y reconoce y garantiza el **derecho a la autonomía** de las nacionalidades y regiones.\n\nMientras duermes, el cerebro **consolida** lo que has aprendido.');
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug .f')).toHaveText(['La Constitución reconoce y garantiza el […] de las nacionalidades y regiones.']);
 });
 
 test('una lista de 5 o más: un hueco por elemento y «¿Cuántos…?», con la lista entera plegada debajo', async ({ page, seed }) => {
   await withPage(page, seed, '# Principios\n\nLa Constitución garantiza:\n\n- el principio de legalidad\n- la jerarquía normativa\n- la publicidad de las normas\n- la seguridad jurídica\n- la responsabilidad');
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug .f').filter({ hasText: '¿Cuántos principios garantiza la Constitución?' })).toHaveCount(1);
   await expect(page.locator('.sug .f').filter({ hasText: 'La Constitución garantiza: el principio de legalidad, la jerarquía normativa, […]' })).toHaveCount(1);
   const count = page.locator('.sug').filter({ hasText: '¿Cuántos principios' });
@@ -118,7 +127,7 @@ test('una lista de 5 o más: un hueco por elemento y «¿Cuántos…?», con la 
 
 test('la hoja marca como mucho 15 de entrada, con el lápiz a la vista y «Si la escribes con tus palabras, la recordarás mejor»', async ({ page, seed }) => {
   await withPage(page, seed, '# Muchas\n\n' + Array.from({ length: 20 }, (_, i) => `Término ${i + 1}: definición número ${i + 1} del tema.`).join('\n\n'));
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug')).toHaveCount(15);
   await page.locator('[data-act="sug-more"]').click();
   await expect(page.locator('.sug')).toHaveCount(20);
@@ -132,7 +141,7 @@ test('la hoja marca como mucho 15 de entrada, con el lápiz a la vista y «Si la
 
 test('el texto de donde sale una sugerencia acaba en «…» cuando no cabe @ambos', async ({ page, seed }) => {
   await withPage(page, seed, '# Constitución\n\n- **Aprobación por las Cortes:** 31 de octubre de 1978, tras un largo debate parlamentario en el Congreso y en el Senado de aquella legislatura.');
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   const q = page.locator('.sug-src q').first();
   await expect(q).toBeVisible();
   // O no cabe y la línea lo corta con «…», o cabe y ya acaba en «…» (el texto se corta a 90 letras)
@@ -142,10 +151,10 @@ test('el texto de donde sale una sugerencia acaba en «…» cuando no cabe @amb
 });
 
 /* Remates de la parte 1 (revisados en el navegador), con el apunte de la Constitución */
-const CONSTITUCION = readFileSync(new URL('../../docs/rediseno/sugerencias/apuntes/constitucion-titulo-preliminar.md', import.meta.url), 'utf8');
+const CONSTITUCION = readFileSync(new URL('../../docs/rediseno/sugerencias/apuntes/constitucion-titulo-preliminar.md', import.meta.url), 'utf8').replace(/\r/g, '');   // (con CRLF, el título acabaría en «\r»)
 const openConstitucion = async (page, seed) => {
   await withPage(page, seed, CONSTITUCION);
-  await page.locator('.pg-suggest').click();
+  await pageMenu(page, 'suggest-cards');
   await page.locator('[data-act="sug-more"]').click();
 };
 

@@ -61,10 +61,9 @@ test('desde un apunte se estudia todo lo nuevo, y el resumen cuenta preguntas', 
   await openApp(page);
   await nav(page, 'Biblioteca');
   await page.locator('#main .ltile[data-page="p-t4"]').click();
-  await expect(page.locator('.pg-status')).toContainText('4 sin estudiar');
-  await expect(page.locator('.pg-status [data-start="page:p-t4"]')).toHaveText('Estudiar este apunte · 4');
-  await expect(page.locator('[data-study-section="h1"]')).toHaveText('Estudiar 2');
-  await page.locator('.pg-status [data-start="page:p-t4"]').click();
+  await expect(page.locator('.pg-top .pg-study[data-start="page:p-t4"]')).toHaveText('Estudiar · 4');
+  await expect(page.locator('[data-block-cards="h1"]')).toBeVisible();
+  await page.locator('.pg-top .pg-study').click();
   await expect(page.locator('.studybar .left')).toContainText('pregunta 1 de 4');
 });
 

@@ -142,7 +142,6 @@ test('buscar y reemplazar en el apunte (sin mayúsculas ni tildes); se deshace @
   await expect(page.locator('#findCount')).toHaveText('1 de 2');
   await page.keyboard.press('Enter');
   await expect(page.locator('#findCount')).toHaveText('2 de 2');
-  await page.locator('[data-act="find-rep"]').click();
   await page.locator('#findR').fill('neurona');
   await page.locator('[data-act="find-all"]').click();
   expect(await texts(page)).toEqual(['La neurona es la unidad', 'Cada neurona tiene membrana', 'Fin']);
@@ -168,11 +167,11 @@ test('índice del apunte y enlaces entre apuntes con [[ ]] @ambos', async ({ pag
   await page.keyboard.press('Enter');
   await expect(ed(page)).toHaveJSProperty('value', 'Se divide por [[Mitosis]]');
   await page.keyboard.press('Escape');
-  // Índice: en pantallas grandes a la derecha; si no, en un menú
+  // Índice: en pantallas muy anchas a la derecha; si no, su botón abre una hoja
   const btn = page.locator('.pg-tocbtn');
-  if (await btn.isVisible()) await btn.click();
-  await expect(page.locator('#pgToc [data-toc]')).toHaveText(['Partes', 'Reproducción']);
-  await page.locator('#pgToc [data-toc]').nth(1).click();
+  const toc = (await btn.isVisible()) ? (await btn.click(), page.locator('#sheetBody [data-toc]')) : page.locator('#pgToc [data-toc]');
+  await expect(toc).toHaveText(['Partes', 'Reproducción']);
+  await toc.nth(1).click();
   // El enlace abre el otro apunte, que muestra quién lo enlaza
   await page.locator('#pgBlocks a.wl').click();
   await expect(page.locator('#pgTitle')).toHaveValue('Mitosis');

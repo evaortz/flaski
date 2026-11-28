@@ -1,6 +1,6 @@
 // Remates de la pasada completa: mover juntos lista y apunte, reiniciar con confirmación, Explorar «Ya la tienes»,
 // apunte vacío descartado, texto de etiquetas y «Hueco» con solo la frase
-import { test, expect, openApp, openDeck, openPage, nav, deckMenu, edExtra } from './fixtures.js';
+import { test, expect, openApp, openDeck, openPage, nav, deckMenu, edExtra, pageMenu } from './fixtures.js';
 
 const ed = page => page.locator('[data-block-input]');
 async function select(page, i, w) {
@@ -52,20 +52,24 @@ test('un apunte nuevo que se deja vacío y sin título se descarta al salir; eti
   expect(await page.evaluate(async () => { const { S } = await import('/js/comun.js'); return S.pages.size; })).toBe(0);
   await page.locator('#main [data-act="new-page"]').first().click();
   await page.locator('#pgTitle').fill('Con título');
-  await page.locator('[data-act="page-tags"]').click();
+  await pageMenu(page, 'page-details');
+  await page.locator('#sheetBody [data-act="page-tags"]').click();
   await expect(page.locator('#sheetBody')).toContainText('filtrar en Biblioteca');
   await page.keyboard.press('Escape');
   await nav(page, 'Biblioteca');
   await expect(page.locator('#main')).toContainText('Con título');
 });
 
-test('«Hueco» desde una selección: solo la frase y el hueco resaltado', async ({ page, seed }) => {
+test('«Hueco» desde una selección: al momento, solo la frase, y el hueco marcado en el texto', async ({ page, seed }) => {
   await seed({ decks: [{ name: 'Historia' }], pages: [{ md: '# Francia\n\nLa Revolución empezó en 1789. El Terror lo dirigió Robespierre entre 1793 y 1794.', deck: 'Historia' }] });
   await openApp(page);
   await openPage(page, 'Francia');
   await select(page, 0, 'Robespierre');
   await page.locator('#selBar [data-act="sel-cloze"]').click();
-  await expect(page.locator('#fld-x')).toHaveValue('El Terror lo dirigió {{Robespierre}} entre 1793 y 1794.');
-  await expect(page.locator('.ef-cz mark')).toHaveText('Robespierre');
-  await expect(page.locator('.ef-cz')).not.toContainText('{{');
+  await expect(page.locator('#toast')).toContainText('Hueco creado');   // «Hueco»: al momento, sin hoja
+  expect(await page.evaluate(async () => { const { S } = await import('/js/comun.js'); return [...S.cards.values()][0].fields.x; })).toBe('El Terror lo dirigió {{Robespierre}} entre 1793 y 1794.');
+  expect(await page.evaluate(() => { const h = CSS.highlights.get('gap'); return h ? [...h].map(r => r.toString()) : []; })).toEqual(['Robespierre']);
+  // «Deshacer» la quita
+  await page.locator('#toast .ta-btn').first().click();
+  await expect.poll(() => page.evaluate(async () => { const { S } = await import('/js/comun.js'); return S.cards.size; })).toBe(0);
 });

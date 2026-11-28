@@ -124,3 +124,24 @@ test('texto corto en la tanda: hasta 4 palabras y 28 letras, sin contar «/», f
   assert.equal(isShortText('una\ndos'), false);
   assert.equal(isShortText(''), false);
 });
+
+// Editor de apuntes (paso 4): los estilos nuevos del panel de formato
+test('exponente y subíndice, fórmula, comentario, etiqueta y nota al pie', () => {
+  assert.equal(toHTML('x<sup>2</sup> y H<sub>2</sub>O'), 'x<sup>2</sup> y H<sub>2</sub>O');
+  assert.deepEqual(kinds('la $E = mc^2$ cuesta $5 y $10'), ['fx']);                 // «$5 y $10» no es una fórmula
+  assert.equal(toHTML('$a+b$'), '<span class="fx">a+b</span>');
+  assert.equal(toHTML('hola %%nota mía%% mundo'), 'hola  mundo');                   // el comentario no se ve al leer
+  assert.match(toLiveHTML('hola %%nota%%'), /class="cm">%%nota%%/);                  // al escribir, sí
+  assert.equal(toPlain('a %%b%% c'), 'a  c');
+  assert.deepEqual(kinds('el #tema y C# y #1'), ['tag:tema']);
+  assert.deepEqual(kinds('dato[^1] y [^2]: definición'), ['fn:1']);                   // la definición no es una llamada
+  assert.equal(toHTML('dato[^1]'), 'dato<sup class="fn">1</sup>');
+});
+test('dar y quitar los estilos nuevos', () => {
+  assert.equal(toggleMark('agua H2O', 6, 7, 'sub').text, 'agua H<sub>2</sub>O');
+  assert.equal(toggleMark('masa x', 5, 6, 'fx').text, 'masa $x$');
+  assert.equal(toggleMark('nota mía', 0, 4, 'cm').text, '%%nota%% mía');
+  assert.equal(toggleMark('masa', 0, 4, 'wiki').text, '[[masa]]');
+  assert.equal(toggleMark(toggleMark('E = mc2', 6, 7, 'sup').text, 11, 12, 'sup').text, 'E = mc2');   // otra vez, se quita
+  assert.deepEqual(marksAt('x<sup>2</sup>', 6, 7), { sup: true });
+});

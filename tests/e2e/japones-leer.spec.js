@@ -1,6 +1,6 @@
 // Japonés · leer japonés de verdad: el modo lectura de un apunte (cuánto entiendes, las nuevas marcadas), aprender una
 // palabra nueva con su frase, y los subtítulos de un capítulo (con su traducción, emparejada por tiempo)
-import { test, expect, openApp, openPage, nav } from './fixtures.js';
+import { test, expect, openApp, openPage, nav, pageMenu } from './fixtures.js';
 
 const TEXTO = '# El tren bala\n\n新しい新幹線が来年から走ります。東京から大阪まで二時間で行けるようになります。切符はアプリで予約できます。';
 const JA = {
@@ -16,7 +16,7 @@ test('el modo lectura: cuánto entiendes, las palabras nuevas, y aprender una co
   await seed(JA);
   await openApp(page);
   await openPage(page, 'El tren bala');
-  await page.locator('#main [data-act="ja-leer"]').click();
+  await pageMenu(page, 'ja-leer');
   await expect(page.locator('#sheetBody .rd-big')).toContainText('de este texto ya lo conoces');
   const pct = Number((await page.locator('#sheetBody .rd-big b').textContent()).replace(/\D/g, ''));
   expect(pct).toBeGreaterThan(5);
@@ -60,7 +60,7 @@ test('@ambos leer y la tabla de kana: con margen, bajan hasta el final, y la pal
   await seed(JA);
   await openApp(page);
   await openPage(page, 'El tren bala');
-  await page.locator('#main [data-act="ja-leer"]').click();
+  await pageMenu(page, 'ja-leer');
   const rd = page.locator('#sheetBody > .rd');
   await expect(rd.locator('.rd-big')).toBeVisible();
   const box = async loc => loc.evaluate(el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return { left: r.left, pad: parseFloat(s.paddingLeft), sh: el.scrollHeight, ch: el.clientHeight, oy: s.overflowY }; });

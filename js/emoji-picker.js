@@ -102,3 +102,14 @@ export async function mountEmojiPicker(panel, onPick) {
   own.addEventListener('change', () => { if (own.value.trim()) onPick(own.value.trim()); });
   if (matchMedia('(hover:hover)').matches) search.focus();
 }
+
+// Para el icono de un apunte (dos toques, sin «Guardar»): buscar por nombre y los recientes
+export async function searchEmoji(q, n = 48) {
+  const data = await load(), k = norm(String(q || '').trim());
+  return k ? data.filter(x => x.key.includes(k)).slice(0, n).map(x => x.e) : [];
+}
+export const recentEmoji = () => recent();
+export const useEmoji = e => pushRecent(e);
+
+// Los que salen primero al elegir el icono de un apunte («Para estudiar»)
+export const STUDY_EMOJI = ['📘', '📗', '📕', '📙', '📓', '📝', '✏️', '🧠', '🔬', '🧪', '🧮', '📐', '🌍', '⚖️', '💡', '🎯'];

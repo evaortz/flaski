@@ -141,6 +141,13 @@ function autoPair(e, el) {
   if (a !== b) return false;
   // El cierre que ya está justo detrás del cursor: se pasa por encima
   if (CLOSERS.has(ch) && v[a] === ch && (ch !== '"' || (v.slice(0, a).split('"').length % 2 === 0))) { setSelOffsets(el, a + 1); refreshMarks(el); el.dispatchEvent(new CustomEvent('live-change', { bubbles: true })); return true; }
+  // «->» se convierte en «→» (no dentro de un trozo de código)
+  // (dentro de `…`, también si aún no se ha cerrado: un número impar de ` antes en la línea)
+  const inCode = nodesOf(parse(v)).some(n => n.t === 'code' && n.s < a && a <= n.e) || (v.slice(v.lastIndexOf('\n', a - 1) + 1, a).split('`').length % 2 === 0);
+  if (ch === '>' && v[a - 1] === '-' && !inCode) {
+    liveSet(el, v.slice(0, a - 1) + '→' + v.slice(a), a);
+    return true;
+  }
   if (PAIRS[ch]) {
     const next = v[a] || '', prev = v[a - 1] || '';
     if (next && !/[\s)\]}.,;:!?»]/.test(next)) return false;

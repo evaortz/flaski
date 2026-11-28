@@ -1,5 +1,5 @@
 // Apuntes: escribir por bloques, tablas, crear tarjetas desde lo seleccionado y volver a ellos al estudiar
-import { test, expect, openApp, openDeck, openPage, nav, pasteNotes, startTanda, newCard } from './fixtures.js';
+import { test, expect, openApp, openDeck, openPage, nav, pasteNotes, startTanda, newCard, pageMenu, pageDetails } from './fixtures.js';
 import { makePdf } from '../pdf-fixture.js';
 
 async function newPage(page, title) {
@@ -11,7 +11,7 @@ const block = (page, i) => page.locator('#pgBlocks .nb').nth(i);
 // «+ Bloque» y elegir el tipo en el menú
 async function addBlock(page, type) {
   await page.locator('[data-act="block-menu"]').click();
-  await page.locator(`#blockMenu [data-block-type="${type}"]`).click();
+  await page.locator(`#blockMenu [data-block-type="${type}"]`).last().click();   // (los que más usas salen también arriba)
 }
 // Escribe en el bloque que se está editando
 const type = (page, text) => page.locator('[data-block-input]').pressSequentially(text);
@@ -140,19 +140,16 @@ test('crear una tarjeta desde lo seleccionado, estudiarla y volver a los apuntes
   await seed({ decks: [{ name: 'Historia' }] });
   await openApp(page);
   await newPage(page, 'Casos');
-  await page.locator('#pgDeck').selectOption({ label: 'Historia' });
+  await pageDetails(page, { deck: 'Historia' });
   await block(page, 0).locator('.nb-text').click();
   await type(page, 'El locativo se forma con -de: evde.');
   // Seleccionar «evde» dentro del bloque que se está editando
   await page.locator('[data-block-input]').evaluate(t => { const i = t.value.indexOf('evde'); t.setSelectionRange(i, i + 4); document.dispatchEvent(new Event('selectionchange')); });
   await expect(page.locator('#selBar')).toBeVisible();
   await page.locator('[data-act="sel-cloze"]').click();
-  await expect(page.locator('.ed-typesel')).toContainText('Huecos');
-  await expect(page.locator('#fld-x')).toHaveValue('El locativo se forma con -de: {{evde}}.');
-  await expect(page.locator('.prop-link')).toContainText('Casos');
-  await page.locator('.ed-foot button[type="submit"]').click();
-  await expect(page.locator('#sheet')).toBeHidden();
+  await expect(page.locator('#toast')).toContainText('Hueco creado');   // «Hueco»: al momento, sin hoja
   await expect(page.locator('.nb-cards')).toHaveText('1');
+  expect(await page.evaluate(async () => { const { S } = await import('/js/comun.js'); const c = [...S.cards.values()][0]; return [c.type_id, c.fields.x, S.decks.get(c.deck_id).name]; })).toEqual(['cloze', 'El locativo se forma con -de: {{evde}}.', 'Historia']);
 
   // Al estudiarla, «Ver en los apuntes» lleva al bloque y se puede volver al estudio
   await page.locator('#nav').getByRole('button', { name: 'Hoy' }).click();
@@ -170,6 +167,7 @@ async function cardFrom(page, i, palabra, pregunta) {
   await block(page, i).locator('.nb-text').click();
   await page.locator('[data-block-input]').evaluate((t, w) => { const k = t.value.indexOf(w); t.setSelectionRange(k, k + w.length); document.dispatchEvent(new Event('selectionchange')); }, palabra);
   await page.locator('[data-act="sel-card"]').click();
+  await page.locator('[data-qc-edit="q"]').click();                       // la tarjeta: se toca para editar
   await page.locator('#fld-q').fill(pregunta);
   await page.locator('.ed-foot button[type="submit"]').click();
   await expect(page.locator('#sheet')).toBeHidden();
@@ -183,13 +181,14 @@ test('cómo llevas cada parte y estudiar un apartado', async ({ page, seed }) =>
   await cardFrom(page, 3, 'Robespierre', '¿Quién lideró el Terror?');
 
   await expect(block(page, 1).locator('.nb-cards')).toHaveClass(/st-new/);
-  await expect(page.locator('.pg-status')).toContainText('2 sin estudiar');
-  await expect(page.locator('.pg-status [data-start]')).toHaveText('Estudiar este apunte · 2');
+  await expect(page.locator('.pg-top .pg-study')).toHaveText('Estudiar · 2');
   const fechas = block(page, 0);                                  // «## Fechas» (el título del apunte se quitó al pegar)
-  await expect(fechas.locator('.nb-sec')).toHaveText('Estudiar 1');
+  await expect(fechas.locator('.nb-cards')).toHaveText('1');                // la pastilla del título: las de su apartado
 
   // Estudiar solo el apartado «Fechas» y fallarla
-  await fechas.locator('.nb-sec').click();
+  await fechas.locator('.nb-cards').click();
+  await expect(page.locator('#sheetBody .bq')).toHaveCount(1);
+  await page.locator('#sheetBody [data-start]').click();
   await expect(page.locator('.studybar .where')).toContainText('Fechas');
   await expect(page.locator('.studybar .left')).toContainText('pregunta 1 de 1');
   await page.locator('[data-act="reveal"]').click();
@@ -198,14 +197,13 @@ test('cómo llevas cada parte y estudiar un apartado', async ({ page, seed }) =>
   await expect(page.locator('#pgTitle')).toHaveValue('Revolución');
   await expect(block(page, 1).locator('.nb-cards')).toHaveClass(/st-weak/);
   await expect(block(page, 3).locator('.nb-cards')).toHaveClass(/st-new/);
-  await expect(page.locator('.pg-status')).toContainText('1 te cuesta');
 });
 
 test('la guía de formato y atajos de los apuntes', async ({ page }) => {
   await openApp(page);
   await nav(page, 'Biblioteca');
   await page.locator('[data-act="new-page"]').click();
-  await page.locator('[data-act="notes-help"]').click();
+  await pageMenu(page, 'notes-help');
   await expect(page.getByRole('heading', { name: 'Formato y atajos' })).toBeVisible();
   await expect(page.locator('#sheetBody')).toContainText('Mayús + Enter');
   await expect(page.locator('#sheetBody .help-pre')).toContainText('| :------- | :----: |');
@@ -235,16 +233,17 @@ test('carpetas: una sola por tema, con apuntes y listas dentro; crear y mover ap
   await expect(page.getByRole('heading', { level: 1, name: 'Turco' })).toBeVisible();      // ya dentro de la carpeta
   await pastePage(page, '# Casos\n\nEl locativo.');                                        // se crea dentro
   await expect(page.locator('.pg-top .crumbs')).toHaveText(/Biblioteca\s*\/\s*Turco\s*\/\s*Casos/);
-  await page.locator('.pg-top .crumbs [data-nfolder=""]').click();
+  await expect(page.locator('.pg-top .pg-back')).toHaveAttribute('data-nfolder', /.+/);   // «volver» lleva a la carpeta
+  await page.locator('.pg-top .crumbs [data-nfolder=""]').dispatchEvent('click');   // (en el móvil la ruta no se ve)
   await expect(page.locator('#main .ltiles li')).toHaveCount(1);                          // en la raíz, solo el primero (suelto)
   await expect(page.locator('#main .lfold')).toHaveCount(1);                              // la carpeta sale una sola vez
   await expect(page.locator('#main .lfold')).toContainText('1 apunte');
 
   // Mover el primero a la carpeta desde sus propiedades
   await page.getByRole('button', { name: /Primer apunte/ }).click();
-  await page.locator('#pgFolder').selectOption({ label: 'Turco' });
+  await pageDetails(page, { folder: 'Turco' });
   await expect(page.locator('.pg-top .crumbs')).toContainText('Turco');
-  await page.locator('.pg-top .crumbs [data-nfolder=""]').click();
+  await page.locator('.pg-top .crumbs [data-nfolder=""]').dispatchEvent('click');
   await expect(page.locator('#main .lfold')).toContainText('2 apuntes');
   await expect(page.locator('#main .ltiles')).toHaveCount(0);
 
@@ -409,11 +408,13 @@ test('etiquetas, buscar y ordenar en la Biblioteca', async ({ page, seed }) => {
   await seed({ pages: [{ md: '# Beta\n\nVerbos irregulares.' }] });
   await openApp(page);
   await openPage(page, 'Beta');
-  await page.locator('[data-act="page-tags"]').click();
+  await pageMenu(page, 'page-details');
+  await page.locator('#sheetBody [data-act="page-tags"]').click();
   await page.locator('#f-newtag').fill('examen');
   await page.locator('[data-act="add-tag-inline"]').click();
   await page.locator('[data-act="save-page-tags"]').click();
-  await expect(page.locator('.pg-props')).toContainText('examen');
+  await expect(page.locator('#sheetBody .pg-props')).toContainText('examen');   // vuelve a Detalles
+  await page.locator('#sheetBody [data-act="close-sheet"]').click();
   await nav(page, 'Biblioteca');
   await pastePage(page, '# Alfa\n\nSustantivos.');
   await nav(page, 'Biblioteca');
@@ -432,11 +433,12 @@ test('icono, descargar en Markdown y acceso a los apuntes desde el mazo', async 
   await seed({ decks: [{ name: 'Historia' }], pages: [{ md: '# Revolución\n\n## Fechas\n\n- 1789\n- 1793', deck: 'Historia' }] });
   await openApp(page);
   await openPage(page, 'Revolución');
-  await page.locator('[data-act="page-icon"]').click();
-  await page.locator('[data-act="toggle-emoji"]').first().click();
-  await page.locator('#emojiPanel [data-emoji]').first().click();
-  await page.locator('[data-act="save-page-icon"]').click();
-  await expect(page.locator('.pg-icon')).toBeVisible();
+  await pageMenu(page, 'page-details');
+  await page.locator('#sheetBody [data-act="page-icon"]').click();
+  await page.locator('#sheetBody [data-page-emoji="📘"]').click();           // un toque y queda puesto (sin «Guardar»)
+  await expect(page.locator('#sheetBody .pg-dicon')).toHaveText('📘');      // y vuelve a Detalles
+  await page.locator('#sheetBody [data-act="close-sheet"]').click();
+  await expect(page.locator('.pg-titlerow .pg-icon')).toBeVisible();   // junto al título
 
   await page.locator('[data-act="page-menu"]').click();
   const [dl] = await Promise.all([page.waitForEvent('download'), (async () => { await page.locator('[data-act="export-page"]').click(); await page.locator('[data-export="md"]').click(); })()]);
@@ -579,7 +581,7 @@ test('importar un PDF desde el menú de un apunte: títulos, párrafos, listas, 
 
   // Otra vez en el mismo apunte: se añade al final
   await page.locator('[data-act="page-menu"]').click();
-  await expect(page.locator('#sheetBody')).toContainText('se añade al final');
+  await expect(page.locator('#sheetBody')).toContainText('Se añade al final');
   const chooser2 = page.waitForEvent('filechooser');
   await page.locator('#sheetBody [data-act="import-into-page"]').click();
   await (await chooser2).setFiles({ name: 'casos.pdf', mimeType: 'application/pdf', buffer: makePdf() });
@@ -594,7 +596,7 @@ test('sugerir tarjetas: propone las claras ya marcadas, se retocan y se crean en
   await seed({ decks: [{ name: 'Historia' }] });
   await openApp(page);
   await newPage(page, 'La célula');
-  await page.locator('#pgDeck').selectOption({ label: 'Historia' });
+  await pageDetails(page, { deck: 'Historia' });
   await page.locator('#pgBlocks .nb').first().locator('.nb-text').click();
   await page.locator('[data-block-input]').evaluate((t, v) => { t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); }, 'x');
   await page.keyboard.press('Escape');
@@ -608,7 +610,7 @@ test('sugerir tarjetas: propone las claras ya marcadas, se retocan y se crean en
     t.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   });
   await page.keyboard.press('Escape');
-  await page.locator('[data-act="suggest-cards"]').first().click();
+  await pageMenu(page, 'suggest-cards');
   const items = page.locator('.sug');
   await expect(items).toHaveCount(3);
   await expect(page.locator('.sug.on')).toHaveCount(3);
@@ -638,9 +640,9 @@ test('sugerir tarjetas: propone las claras ya marcadas, se retocan y se crean en
   await expect(page.locator('[data-act="sug-create"]')).toHaveText('Crear 2 preguntas');
   await page.locator('[data-act="sug-create"]').click();
   await expect(page.locator('#toast')).toContainText('2 preguntas creadas en «Historia»');
-  await expect(page.locator('#pgBlocks .nb-cards')).toHaveCount(2);
+  await expect(page.locator('#pgBlocks .nb-cards:not([data-sec])')).toHaveCount(2);   // (los títulos llevan además la de su apartado)
   // Al pedirlas otra vez, ya no propone lo que es tarjeta
-  await page.locator('[data-act="suggest-cards"]').first().click();
+  await pageMenu(page, 'suggest-cards');
   await expect(page.locator('.sug')).toHaveCount(1);
 });
 
@@ -654,7 +656,7 @@ test('sugerencias: la lista se desplaza con la rueda del ratón @ambos', async (
     document.querySelector('[data-block-input]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   }, md);
   await page.keyboard.press('Escape');
-  await page.locator('[data-act="suggest-cards"]').first().click();
+  await pageMenu(page, 'suggest-cards');
   await page.locator('[data-act="sug-more"]').click();
   await expect(page.locator('.sug')).toHaveCount(30);
   const main = page.locator('#sugMain');

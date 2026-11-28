@@ -23,14 +23,17 @@ import { getType, typeIn, cardModel, sayOrWarn, exitTarget, testVoices, pickMatc
 import { plural, crumbs, renderDeck, importFile, addAnki, download, exportDeck, deckMenu, closeDeckMenu, fromNoteSheet, linkNoteSheet, linkPage } from './pantallas/mazos.js';
 import { renderLibrary, createMenuHTML, importMenuHTML } from './pantallas/biblioteca.js';
 import { renderExplore, exploreClick, openPublicPreview, openBuiltinPreview, previewImport, pasteSheet, loadAiGuide, copyText, copyAiGuide, addPreview, dropPreviewTags } from './pantallas/explorar.js';
-import { growTitle, fitCrumbs, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
+import { startType, startPaste, togglePick, pageIconSheet, filterPageIcon, setPageIcon, pageUntag, openTocSheet, blockCardMore, clozeNow, toggleFmtPanel, changeType, kbTool, kbCard, quickJust, toggleConvert, openAllBlocks, pickConvert, filterAllBlocks, growTitle, fitCrumbs, commitBlockEl, pageMenu, pageDetails, pageWhere, pageCards, savePageSoon, noteCrumbs, pageFolder, CALLOUT_ICONS, blockHTML, renderPage, curPage, repaint, redrawBlocks, toggleFold, histRecord, histTravel, selRange, selIds, setBlockSel, clearBlockSel, blockAction, justSelected, drag, openOps, closeOps, openFind, closeFind, gotoFind, replaceFind, updateToc, gotoBlock, openWiki, wikiCheck, closeWikiMenu, editBlock, retypeBlock, blockKey, toggleColorMenu, toggleFmtMore, formatSelection, syncBlock, fold, openBlockMenu, closeBlockMenu, chooseBlockType, addImageBlock, removeImageBlock, newPage, importPdf, exportSheet, exportPage, exportAllNotes, setImportInto, cardFromSelection, blockCardsSheet } from './pantallas/apuntes.js';
 import { placeTblHandles, openTblMenu, closeTblMenu, tableEd, saveGrid, tableAction, tableKey } from './pantallas/apuntes-tablas.js';
 import { notesHelpSheet, showHelpTab } from './pantallas/apuntes-ayuda.js';
 import { aiCardsSheet, aiCopyOpts, previewCardsForPage, previewPastedPage, aiImport } from './pantallas/apuntes-ia.js';
 import { setSugHidden, openSuggestions, refreshSuggestions, drawSuggestions, hideSuggestion, swapSuggestion, scheduleSugMarks, paintSugMarks, redrawSuggestions, openSugEditor, saveSugEditor, readSugEdit, createSuggested } from './pantallas/sugerencias.js';
 import { renderProfile, renderStats, getPref, setPref, savePrefsSoon, seg, sw, numIn, PUSH_ASK, pushAllow, setRemind, renderSettings, prefChanged, backupData, restoreBackup, saveProfileForm, nameSheet, creditsSheet, clearSettingFind } from './pantallas/perfil.js';
-import { qsCheck, qsSkip, qsInsert, rvOn, startReview, stopReview, rvReveal, rvGrade, rvMake, rvKey, rvLeave, rvOffer, rvMakePending } from './pantallas/apuntes-repaso.js';
+import { qsCheck, qsSkip, qsInsert, rvOn, readOn, setReadMode, startReview, stopReview, rvReveal, rvGrade, rvMake, rvKey, rvLeave, rvOffer, rvMakePending } from './pantallas/apuntes-repaso.js';
 import { focusPageBlock } from './pantallas/apuntes.js';
+import { tipDone } from './pantallas/apuntes-barra.js';
+import { questionSheet } from './pantallas/apuntes-pregunta.js';
+import { startSugReview, endSugReview, showSug, sugMake, sugDiscard, sugEdit, sugTap } from './pantallas/apuntes-revisar.js';
 import { setMapView, cellClick, practiceResist, practiceCell, openFicha, practiceSel, clearMapSel } from './pantallas/mapa.js';
 import { askTrash, trashItem, renderTrash } from './pantallas/papelera.js';
 import { renderBye, renderByeDone } from './pantallas/borrar-cuenta.js';
@@ -135,7 +138,7 @@ document.addEventListener('click', async e => {
     const toc = e.target.closest('#pgToc [data-toc]');
     if (toc) { e.preventDefault(); S.tocOpen = false; updateToc(); return gotoBlock(toc.dataset.toc); }
     // Mayús+clic en un bloque: selecciona desde el que se estaba editando (o el último seleccionado) hasta él
-    const nbk = S.view === 'page' && e.shiftKey && e.target.closest('#pgBlocks .nb');
+    const nbk = S.view === 'page' && e.shiftKey && !readOn() && e.target.closest('#pgBlocks .nb');
     if (nbk) {
       const from = S.bsel?.anchor || document.querySelector('[data-block-input]')?.dataset.blockInput || nbk.dataset.block;
       const open = document.querySelector('[data-block-input]');
@@ -150,6 +153,12 @@ document.addEventListener('click', async e => {
     if (eb && td && !getSelection()?.toString().trim()) return editBlock(eb.dataset.editBlock, { r: td.tagName === 'TH' ? 'h' : td.parentElement.rowIndex - 1, c: td.cellIndex });
     // Un enlace en un bloque que no se está editando se abre (no pasa a edición)
     if (eb && e.target.closest('a[href]')) return;
+    // «Seleccionar» varios bloques: tocar uno lo marca o lo desmarca
+    if (S.bselMode && e.target.closest('#pgBlocks .nb') && !e.target.closest('.nb-grip')) return togglePick(e.target.closest('#pgBlocks .nb').dataset.block);
+    // Revisando las preguntas posibles: tocar lo subrayado enseña su tarjeta (y no se edita nada)
+    if (S.sugRev && e.target.closest('#pgBlocks')) return sugTap(e.clientX, e.clientY);
+    // En Leer, tocar un título con preguntas enseña las de su apartado
+    if (eb && readOn()) { const nb = eb.closest('.nb'); if (/\bnb-h[123]\b/.test(nb?.className || '') && nb.querySelector('.nb-cards')) return blockCardsSheet(eb.dataset.editBlock, true); return; }
     if (eb && !getSelection()?.toString().trim()) {
       // El cursor, donde se ha tocado (el texto pintado es el mismo Markdown con las marcas ocultas)
       const o = eb.classList.contains('md') ? selOffsets(eb) : null;
@@ -166,6 +175,10 @@ document.addEventListener('click', async e => {
   // La barra de abajo (o cualquier salto a otra sección) deja la tanda, también si se había ido a ver un apunte
   if (ds.nav) { S.session = null; return go(ds.nav, ds.nav === 'deck' ? {} : { cardQuery: '' }); }
   if (ds.nfmt) return formatSelection(ds.nfmt, ds.color);
+  if (ds.convert) return pickConvert(ds.convert);
+  if (ds.qcCard) { const c = S.cards.get(ds.qcCard); if (c) return questionSheet({ card: c }); return; }
+  if (ds.pageEmoji) return setPageIcon(ds.pageEmoji);
+  if (ds.toc && b.closest('#sheetBody')) { closeSheet(); return gotoBlock(ds.toc); }
   if (ds.bop) return blockAction(ds.bop);
   if (ds.helpTab) return showHelpTab(ds.helpTab);
   if (ds.export) return exportPage(ds.export);
@@ -261,7 +274,7 @@ document.addEventListener('click', async e => {
   }
   if (ds.nfolder !== undefined) { Object.assign(S.org, { query: '', tagIds: [], archived: false }); S.libKind = 'all'; return go('decks', { folderId: ds.nfolder || null }); }
   if (ds.studySection) return startSession(`page:${S.pageId}:${ds.studySection}`);
-  if (ds.blockCards) return blockCardsSheet(ds.blockCards);
+  if (ds.blockCards) return blockCardsSheet(ds.blockCards, ds.sec ? true : null);
   if (ds.delBlock) return removeImageBlock(ds.delBlock);
   if (ds.tblmenu) return S.tblMenu ? closeTblMenu() : openTblMenu(b);
   if (ds.tbl) { const tid = b.closest('[data-table-ed]')?.dataset.tableEd || S.tblMenu?.id; return tid && tableAction(tid, ds.tbl); }
@@ -589,22 +602,19 @@ document.addEventListener('click', async e => {
     case 'save-page-tags': {
       const p = curPage();
       p.tags = [...document.querySelectorAll('input[name="f-tag"]:checked')].map(i => i.value);
-      savePageSoon(p); closeSheet(); return renderPage();
+      savePageSoon(p); renderPage(); return pageDetails();
     }
-    case 'page-icon': return openSheet(`<h2>Icono del apunte</h2>${iconPicker(curPage()?.icon)}
-      <div class="btnrow"><span class="spacer"></span><button class="ghost" data-act="close-sheet">Cancelar</button><button class="primary" data-act="save-page-icon">Guardar</button></div>`);
-    case 'save-page-icon': { const p = curPage(); p.icon = readIcon(); savePageSoon(p); closeSheet(); return renderPage(); }
-    case 'page-menu': return openSheet(`<h2>${esc(pageTitle(curPage()))}</h2>
-      <ul class="list linklist">
-        <li><button class="row-link" data-act="suggest-cards">${icon('sugerencia', { size: 20 })}<span><b>Sugerir preguntas</b><small>Propone preguntas a partir de las definiciones, negritas, tablas y listas</small></span></button></li>
-        <li><button class="row-link" data-act="ai-cards">${icon('sparkles', { size: 20 })}<span><b>Preguntas con IA</b><small>Copia el apunte para tu IA y pega las preguntas que te haga, cada una unida a su apartado</small></span></button></li>
-        <li><button class="row-link" data-act="import-into-page">${icon('upload', { size: 20 })}<span><b>Importar…</b><small>PDF, Word, Markdown, HTML o CSV · ${curPage().blocks.some(b => b.text.trim() || b.type === 'img' || b.type === 'hr') ? 'se añade al final de este apunte' : 'se convierte en este apunte'}</small></span></button></li>
-        <li><button class="row-link" data-p2="entuplan" data-key="page:${curPage().id}">${icon('target', { size: 20 })}<span><b>En tu plan</b><small>Examen, fechas y cuánto entra</small></span></button></li>
-        <li><button class="row-link" data-act="export-page">${icon('download', { size: 20 })}<span><b>Exportar…</b><small>Markdown, Word, PDF o página web</small></span></button></li>
-        <li><button class="row-link" data-act="page-copy-md">${icon('copy', { size: 20 })}<span><b>Copiar como texto</b><small>Con títulos, listas y tablas en Markdown</small></span></button></li>
-        <li><button class="row-link danger" data-act="ask-delete-page">${icon('trash-2', { size: 20 })}<span><b>Borrar apunte</b><small>Sus preguntas no se borran: solo dejan de estar unidas a él</small></span></button></li>
-      </ul>
-      <div class="btnrow"><span class="spacer"></span><button class="ghost" data-act="close-sheet">Cerrar</button></div>`);
+    case 'page-icon': return pageIconSheet();
+    case 'page-icon-clear': return setPageIcon('');
+    case 'page-untag': return pageUntag(ds.tag);
+    case 'save-page-icon': { const p = curPage(); p.icon = readIcon(); savePageSoon(p); renderPage(); return pageDetails(); }
+    case 'page-menu': return pageMenu();
+    case 'page-details': return pageDetails();
+    case 'page-map': closeSheet(); setMapView(`page:${S.pageId}`, true); return renderPage();
+    case 'page-toc': return openTocSheet();
+    case 'page-find': closeSheet(); return openFind();
+    // Al bajar, el apartado de la barra de arriba abre el índice (sin apartados, sube al principio)
+    case 'pg-where': if ($('.pg-where')?.classList.contains('no-toc')) return scrollTo({ top: 0, behavior: 'smooth' }); return openTocSheet();
     case 'page-md': {
       const p = curPage();
       const slug = pageTitle(p).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'apunte';
@@ -620,7 +630,8 @@ document.addEventListener('click', async e => {
     case 'credits': return creditsSheet();
     case 'ruby-ok': return rubyApply();
     case 'ruby-del': return rubyApply(true);
-    case 'fmt-colors': return toggleColorMenu();
+    case 'fmt-colors': case 'fmt-panel': return toggleFmtPanel();
+    case 'fmt-help': S.helpTab = 'formato'; return notesHelpSheet();
     case 'fmt-more': return toggleFmtMore();
     case 'pg-undo': return histTravel(-1);
     case 'pg-redo': return histTravel(1);
@@ -631,13 +642,13 @@ document.addEventListener('click', async e => {
     case 'find-rep': S.find.rep = !S.find.rep; return openFind(S.find.rep);
     case 'find-one': return replaceFind(false);
     case 'find-all': return replaceFind(true);
-    case 'toc': S.tocOpen = !S.tocOpen; return updateToc();
+    case 'toc': return openTocSheet();
     case 'bsel-ops': return openOps(selIds()[0], b);
     case 'bsel-dup': return blockAction('dup');
     case 'bsel-del': return blockAction('del');
     case 'bsel-clear': return clearBlockSel();
     case 'sel-card': return cardFromSelection('card');
-    case 'sel-cloze': return cardFromSelection('cloze');
+    case 'sel-cloze': return clozeNow();
     case 'sel-done': document.activeElement?.blur(); return getSelection()?.removeAllRanges();
     case 'goto-src': return S.edit?.source && gotoBlock(S.edit.source.block_id);
     case 'pick-type': return document.querySelector('#q-type') ? openQuickPicker() : openEditorPicker();
@@ -677,7 +688,13 @@ document.addEventListener('click', async e => {
     }
     // Editor en el móvil: Borrar, Duplicar y Reiniciar progreso en «⋯ Más»
     case 'ed-extra': { const f = b.closest('.ed-foot'), on = !f.classList.contains('show-extra'); f.classList.toggle('show-extra', on); b.setAttribute('aria-expanded', on); return; }
-    case 'pg-mode': return ds.mode === 'review' ? (rvOn() ? null : startReview()) : (rvOn() ? stopReview() : null);
+    case 'pg-mode': {
+      if (ds.mode === 'review') return rvOn() ? null : startReview();
+      const open = document.querySelector('[data-block-input]');
+      if (open) commitBlockEl(open);
+      setReadMode(curPage(), ds.mode === 'read');
+      return rvOn() ? stopReview() : renderPage();
+    }
     case 'ex-dictate': return toggleDictation();
     case 'rv-reveal': return rvReveal();
     case 'rv-make': return rvMake();
@@ -685,6 +702,23 @@ document.addEventListener('click', async e => {
     case 'rv-again': return startReview();
     case 'qs-skip': return qsSkip();
     case 'qs-insert': return qsInsert();
+    // La barra azul sobre el teclado
+    case 'kb-type': if (quickJust()) return; tipDone(); return toggleConvert();
+    case 'kb-outdent': case 'kb-indent': case 'kb-row': case 'kb-col': case 'kb-tab': return kbTool(ds.act);
+    case 'kb-card': return kbCard();
+    case 'start-type': return startType(ds.type);
+    case 'start-paste': return startPaste();
+    case 'sug-review': return startSugReview();
+    case 'sug-done': return endSugReview();
+    case 'sug-prev': return showSug(S.sugRev.i - 1);
+    case 'sug-next': return showSug(S.sugRev.i + 1);
+    case 'sug-make': return sugMake();
+    case 'sug-discard': return sugDiscard();
+    case 'sug-edit': return sugEdit();
+    case 'bq-more': closeSheet(); return blockCardMore(ds.block);
+    case 'cv-all': return openAllBlocks();
+    case 'sb-type': return toggleConvert('bar');
+    case 'kb-tip-ok': return tipDone();
     case 'map-resist': return practiceResist(ds.scope);
     case 'map-practice': return practiceCell(b.closest('[data-map-scope]').dataset.mapScope, ds.key);
     case 'map-ficha': return openFicha(b.closest('[data-map-scope]').dataset.mapScope, ds.key);
@@ -896,6 +930,8 @@ document.addEventListener('submit', async e => {
 document.addEventListener('input', e => {
   if (e.target.dataset?.p2) return planAction(e.target, 'input');
   if (e.target.id === 'f-newtag') return filterTagPicker();
+  if (e.target.id === 'abSearch') return filterAllBlocks(e.target.value);
+  if (e.target.id === 'piSearch') return filterPageIcon(e.target.value);
   if (e.target.id === 'exText' && S.session?.st?.ex) { S.session.st.ex.text = e.target.value; return; }
   if (e.target.id === 'typeSearch' && S.pick) { S.pick.q = e.target.value; return drawTypePicker(); }
   if (e.target.matches?.('.tc')) { histRecord('type'); autoGrow(e.target); placeTblHandles(e.target.parentElement); return saveGrid(e.target.closest('[data-table-ed]').dataset.tableEd); }
@@ -1004,7 +1040,7 @@ document.addEventListener('change', async e => {
   if (e.target.id === 'pgDeck') { const p = curPage(); if (p) { p.deck_id = e.target.value || null; savePageSoon(p); } }
   if (e.target.id === 'pgFolder') {
     const p = curPage();
-    if (p) { p.folder_id = e.target.value || null; savePageSoon(p); $('.pg-top .crumbs').outerHTML = noteCrumbs(pageFolder(p), pageTitle(p)); }
+    if (p) { p.folder_id = e.target.value || null; savePageSoon(p); $('.pg-top .crumbs').outerHTML = noteCrumbs(pageFolder(p), pageTitle(p)); $('.pg-back')?.setAttribute('data-nfolder', pageFolder(p) || ''); }
   }
   if (e.target.id === 'libSort') { S.org.sort = e.target.value; saveOrgPrefs(); renderLibrary(); }
   if (e.target.id === 'c-deck') {
@@ -1041,7 +1077,7 @@ document.addEventListener('drop', e => {
   moveDecks([id], t.dataset.folder || null);
 });
 document.addEventListener('focusin', e => { if (e.target.matches('[data-fld], #typed, #c-hint')) S.lastField = e.target; });
-document.addEventListener('mousedown', e => { if (e.target.closest('[data-char], [data-fmt], #kbBar')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (e.target.closest('[data-char], [data-fmt], #kbBar, #cvPanel, .pg-top .pg-hist')) e.preventDefault(); });
 $('#backupFile').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) restoreBackup(f); e.target.value = ''; });
 $('#pdfFile').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) importPdf(f); e.target.value = ''; });
 $('#importFile').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ''; });

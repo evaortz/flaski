@@ -15,7 +15,6 @@ test('capturas del editor @ambos', async ({ page, seed }, info) => {
     await blocks.nth(i).locator('.nb-text').click();
     await page.locator('[data-block-input]').evaluate((t, w) => { const k = t.value.indexOf(w); t.setSelectionRange(k, k + w.length); document.dispatchEvent(new Event('selectionchange')); }, w);
     await page.locator('#selBar [data-act="sel-cloze"]').click();
-    await page.locator('.ed-foot button[type="submit"]').click();
   }
   await page.keyboard.press('Escape');
   await shot('editor-margen');

@@ -1,6 +1,6 @@
 // Buscar sin tildes ni diéresis (la ñ cuenta) en Biblioteca, en una lista, en el apunte y en los tipos; y qué pasa al
 // borrar una lista, un apunte o una carpeta (sus preguntas y Hoy)
-import { test, expect, openApp, openPage, nav, deckMenu, newCard, hoyCount } from './fixtures.js';
+import { test, expect, openApp, openPage, nav, deckMenu, newCard, hoyCount, pageMenu } from './fixtures.js';
 
 test('buscar ignora tildes, diéresis y mayúsculas (no la ñ)', async ({ page, seed }) => {
   await seed({
@@ -39,7 +39,7 @@ test('buscar en el apunte sin tildes', async ({ page, seed }) => {
   await seed({ pages: [{ md: '# Historia\n\nLa Revolución francesa empezó en 1789.' }] });
   await openApp(page);
   await openPage(page, 'Historia');
-  await page.locator('[data-act="find"]').click();
+  await pageMenu(page, 'page-find');
   await page.locator('#findQ, .find-bar input').first().fill('revolucion');
   await expect(page.locator('.find-count, #findCount').first()).toContainText('1');
 });
@@ -48,7 +48,7 @@ test('borrar un apunte con preguntas: las preguntas siguen en su lista', async (
   await seed({ decks: [{ name: 'Historia' }], pages: [{ md: '# Francia\n\nLa **Bastilla** cayó en 1789.', deck: 'Historia' }] });
   await openApp(page);
   await openPage(page, 'Francia');
-  await page.locator('.pg-top [data-act="suggest-cards"]').click();
+  await pageMenu(page, 'suggest-cards');
   await page.locator('#sheetBody [data-act="create-suggested"], #sheetBody button.primary').last().click();
   await expect(page.locator('#sheet')).toBeHidden();
   const before = await page.evaluate(async () => { const { S } = await import('/js/comun.js'); return [...S.cards.values()].length; });

@@ -1,5 +1,5 @@
 // Remates del repaso del 25 oct (docs/rediseno/REPASO-25oct.md): maquetación, Novedades y accesibilidad
-import { test, expect, openApp, nav } from './fixtures.js';
+import { test, expect, openApp, nav, pageMenu } from './fixtures.js';
 
 const box = (page, sel) => page.locator(sel).first().evaluate(el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, mid: r.top + r.height / 2 }; });
 
@@ -12,7 +12,7 @@ test('Biblioteca en el móvil: 16 px entre el título y los botones, y el «+» 
   expect(Math.abs(plus.mid + 2 - (h1.mid - 3))).toBeLessThanOrEqual(3);
 });
 
-test('apunte: la insignia de preguntas no toca el texto y «Estudiar N» del apartado es un botón separado de ella @ambos', async ({ page, seed }) => {
+test('apunte: la pastilla de preguntas no toca el texto, y el título lleva la de su apartado @ambos', async ({ page, seed }) => {
   const long = 'La Constitución se aprobó en referéndum el 6 de diciembre y se publicó en el BOE el 29 de diciembre de 1978, el 31 de octubre';
   await seed({ decks: [{ name: 'Const' }], pages: [{ md: `# Constitución\n\n## Aprobación\n\n${long}`, deck: 'Const' }] });
   await openApp(page);
@@ -28,14 +28,10 @@ test('apunte: la insignia de preguntas no toca el texto y «Estudiar N» del apa
   const [text, badge] = await Promise.all([box(page, '#pgBlocks .nb-p:has(.nb-cards) .nb-text'), box(page, '#pgBlocks .nb-p .nb-cards')]);
   expect(text.right).toBeLessThanOrEqual(badge.left - 6);
   await expect(para.locator('.nb-cards')).toBeVisible();
-  const sec = page.locator('#pgBlocks .nb-sec');
-  await expect(sec).toHaveText('Estudiar 2');
-  // Botón secundario: con borde, fondo de la página y texto normal (no gris de desactivado)
-  const [border, color, fg] = await sec.evaluate(el => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).color, getComputedStyle(document.body).color]);
-  expect(border).toBe('1px');
-  expect(color).toBe(fg);
-  // Y lejos de la insignia del título, si la tiene, y del texto del título
-  const [h, s] = await Promise.all([box(page, '#pgBlocks .nb-h2 .nb-text'), box(page, '#pgBlocks .nb-sec')]);
+  const sec = page.locator('#pgBlocks .nb-h2 .nb-cards');
+  await expect(sec).toHaveText('2');
+  // Y lejos del texto del título
+  const [h, s] = await Promise.all([box(page, '#pgBlocks .nb-h2 .nb-text'), box(page, '#pgBlocks .nb-h2 .nb-cards')]);
   expect(h.right).toBeLessThanOrEqual(s.left);
 });
 
@@ -102,7 +98,7 @@ test('contraste: los números pequeños del mapa y el título rojo de «Con cuid
   });
   await nav(page, 'Biblioteca');
   await page.locator('#main [data-page]').filter({ hasText: 'Constitución' }).click();
-  await page.locator('#main .mp-seg .seg-b', { hasText: 'Mapa' }).click();
+  await pageMenu(page, 'page-map');
   const small = page.locator('.mp-cell small').first();
   await expect(small).toBeVisible();
   for (const t of ['light', 'dark']) { await theme(page, t); expect(await small.evaluate(contrast), `mapa (${t})`).toBeGreaterThanOrEqual(4.5); }

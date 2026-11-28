@@ -47,6 +47,6 @@ test('menú de bloques: «Destacado» con el icono de la app, sin emoji', async 
   await page.locator('[data-block-input]').press('End');
   await page.locator('[data-block-input]').type('desta');
   const item = page.locator('#blockMenu').getByText('Destacado').locator('xpath=ancestor::*[contains(@class,"blk-item") or self::button][1]');
-  await expect(item.locator('.blk-glyph svg')).toHaveCount(1);
-  await expect(item.locator('.blk-glyph')).not.toContainText('💡');
+  await expect(item.locator('.bk-ic svg')).toHaveCount(1);
+  await expect(item.locator('.bk-ic')).not.toContainText('💡');
 });

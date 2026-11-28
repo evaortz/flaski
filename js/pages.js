@@ -291,7 +291,10 @@ export function pageTitle(page) {
 }
 
 // La página en Markdown (para descargarla o llevarla a otra app)
-export function pageToMarkdown(page) {
+// Los comentarios %%…%% solo se ven al escribir: no salen al exportar ni al copiar el apunte (sí al copiar bloques)
+const noComments = t => String(t).replace(/%%[\s\S]*?%%/g, '').replace(/[ \t]{2,}/g, ' ');
+export function pageToMarkdown(page, { comments = false } = {}) {
+  if (!comments && page?.blocks?.some(b => b.text?.includes('%%'))) page = { ...page, blocks: page.blocks.map(b => (b.text?.includes('%%') ? { ...b, text: noComments(b.text) } : b)) };
   const t = String(page?.title || '').trim();
   let md = t ? `# ${t}` : '', prev = t ? 'h1' : null;
   const nums = olNumbers(page?.blocks || []);
