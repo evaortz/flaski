@@ -69,6 +69,16 @@ test('al ver la respuesta salen las pistas, tenues, y se van solas; deslizar cue
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('flaski-local-v1')).events.map(e => e.grade))).toEqual([3, 2]);
 });
 
+// Con «reducir movimiento» en el sistema las animaciones se apagan; las pistas empezaban invisibles y no se veían nunca.
+// Ahora aparecen y se van con un fundido (sin moverse)
+test('con «reducir movimiento» las pistas también se ven y se van solas', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await seed(page);
+  await expect(hints(page)).toHaveCount(1);
+  await expect.poll(() => hints(page).evaluate(el => Number(getComputedStyle(el).opacity)).catch(() => 0)).toBeGreaterThan(0.3);
+  await expect(hints(page)).toHaveCount(0, { timeout: 4000 });
+});
+
 test('tras 10 deslizamientos ya no salen', async ({ page }, info) => {
   test.skip(info.project.name === 'escritorio', 'solo en el móvil');
   await seed(page, { swipeCount: 10, swipeLast: Date.now() - 2 * DAY });

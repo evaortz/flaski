@@ -712,7 +712,7 @@ export function renderStudy() {
   const ses = S.session;
   if (!ses) return go('home');
   // Arriba: salir (un círculo), el nombre de la lista y «pregunta N de M»; debajo, la barra por segmentos
-  const head = (where, left, exit = 'chevron-left') => `<div class="studybar"><button class="sb-back" data-act="exit" aria-label="Salir de la tanda">${icon(exit, { size: 18 })}</button><span class="sb-info"><span class="where">${esc(where)}</span>${left ? `<span class="left">${left}</span>` : ''}</span></div>${segBar(ses)}`;
+  const head = (where, left, exit = 'chevron-left') => `<div class="studybar"><h1 class="sr">Estudiar: ${esc(where)}</h1><button class="sb-back" data-act="exit" aria-label="Salir de la tanda">${icon(exit, { size: 18 })}</button><span class="sb-info"><span class="where">${esc(where)}</span>${left ? `<span class="left">${left}</span>` : ''}</span></div>${segBar(ses)}`;
   if (!ses.queue.length) {
     const t = ses.tally, min = Math.max(1, Math.round((Date.now() - (ses.startedAt || Date.now())) / 60e3));
     if (!ses.counted) { ses.counted = true; countTanda(); }

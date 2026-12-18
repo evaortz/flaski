@@ -1,6 +1,6 @@
 // Auditoría de accesibilidad de diciembre: el calendario con un solo foco, las hojas como diálogo de verdad
 // y el rojo del código y de los errores con 4,5:1
-import { test, expect, openApp, nav, openDeck, openPage } from './fixtures.js';
+import { test, expect, openApp, nav, openDeck, openPage, startTanda } from './fixtures.js';
 
 const qs = n => Array.from({ length: n }, (_, i) => [`p${i}`, `r${i}`]);
 
@@ -92,4 +92,38 @@ test('el código de un apunte y los mensajes de error con 4,5:1, en claro y en o
     if (e < 4.5) bad.push(`error (${theme}): ${e}`);
   }
   expect(bad).toEqual([]);
+});
+
+// El apunte y la tanda no tenían título principal (el del apunte es un campo): ahora un h1 para lectores de pantalla
+test('el apunte y la tanda tienen un título principal para los lectores de pantalla', async ({ page, seed }) => {
+  await seed({ decks: [{ name: 'Macro', cards: qs(2) }], pages: [{ md: '# Funciones\n\nTexto.' }] });
+  await openApp(page);
+  await openPage(page, 'Funciones');
+  await expect(page.getByRole('heading', { level: 1, name: 'Funciones' })).toBeAttached();
+  await page.locator('#pgTitle').fill('Funciones y gráficas');
+  await expect(page.getByRole('heading', { level: 1, name: 'Funciones y gráficas' })).toBeAttached();
+  await nav(page, 'Hoy');
+  await startTanda(page);
+  await expect(page.getByRole('heading', { level: 1, name: /^Estudiar/ })).toBeAttached();
+});
+
+// En el móvil, el icono de un destacado (26 px) y el lápiz del nombre (36 px) responden en 44 × 44 px sin cambiar de tamaño
+test('móvil: el icono de un destacado y el lápiz del nombre se tocan en 44 × 44 px', async ({ page, seed }, info) => {
+  test.skip(info.project.name !== 'movil', 'zonas táctiles');
+  await seed({ pages: [{ md: '# Notas\n\n> [!NOTE] Ojo\n> Importante.' }] });
+  await openApp(page);
+  const hit = loc => loc.evaluate(el => {
+    const r = el.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+    const at = (x, y) => el.contains(document.elementFromPoint(x, y));
+    return at(cx - 21, cy) && at(cx + 21, cy) && at(cx, cy - 21) && at(cx, cy + 21);
+  });
+  await openPage(page, 'Notas');
+  const ico = page.locator('#pgBlocks .nb-icon').first();
+  await expect(ico).toBeVisible();
+  expect(await ico.evaluate(el => el.getBoundingClientRect().width)).toBeLessThan(30);   // el dibujo sigue igual
+  expect(await hit(ico)).toBe(true);
+  await nav(page, 'Perfil');
+  const pen = page.locator('.pr-edit');
+  await expect(pen).toBeVisible();
+  expect(await hit(pen)).toBe(true);
 });

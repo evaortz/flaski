@@ -206,6 +206,7 @@ export function renderPage() {
       <button type="button" class="iconbtn pg-more" data-act="page-menu" aria-label="Más opciones" title="Más opciones" aria-haspopup="dialog">${icon('ellipsis', { size: 20 })}</button>
       ${study}</div>
     <div class="pg-head">
+      <h1 class="sr" id="pgH1">${esc(p.title || 'Apunte sin título')}</h1>
       <div class="pg-titlerow">${p.icon ? `<span class="pg-icon" aria-hidden="true">${esc(p.icon)}</span>` : ''}
       <textarea id="pgTitle" class="pg-title" rows="1" maxlength="120" placeholder="Título del apunte" aria-label="Título" enterkeyhint="done" ${read || rv ? 'readonly' : ''}>${esc(p.title || '')}</textarea></div>
       <div class="pg-moderow">${modeSeg(p)}<span class="spacer"></span><button type="button" class="pg-tocbtn" data-act="toc" aria-label="Índice" title="Índice del apunte" aria-haspopup="true" hidden>${icon('list', { size: 18 })}</button></div>
@@ -1187,6 +1188,8 @@ function updateLinks() {
     }).join('')}</ul>` : '';
 }
 // Al cambiar el título, los enlaces de otros apuntes que lo nombraban se actualizan
+// El título del apunte es un campo: para los lectores de pantalla hay además un título (h1) invisible que lo sigue
+document.addEventListener('input', e => { if (e.target.id === 'pgTitle') { const h = $('#pgH1'); if (h) h.textContent = e.target.value.trim() || 'Apunte sin título'; } });
 document.addEventListener('focusin', e => { if (e.target.id === 'pgTitle') S.titleBefore = curPage()?.title || ''; });
 document.addEventListener('change', e => {
   if (e.target.id !== 'pgTitle') return;

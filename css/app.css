@@ -2163,6 +2163,9 @@ body.in-study .num-in input{flex:1;min-width:0;width:auto}
 @keyframes sh-fade{0%{opacity:0}12%,75%{opacity:.35}100%{opacity:0}}
 .swipe-hints.is-hold{animation:sh-in .15s ease forwards}
 @keyframes sh-in{to{opacity:.35}}
+/* Con «reducir movimiento» se apagan las animaciones, pero las pistas solo aparecen y se van (sin moverse): se quedan.
+   Sin esto empezaban en opacidad 0 y no se veían nunca */
+@media (prefers-reduced-motion:reduce){.swipe-hints{animation:sh-fade 2.6s ease forwards!important}.swipe-hints.is-hold{animation:sh-in .15s ease forwards!important}}
 /* Los botones, abajo: la pregunta ocupa el alto que sobra */
 /* (el alto va en .app, descontando el relleno de body, para que una pregunta corta quepa sin scroll y se pueda deslizar hacia arriba) */
 body.in-study .app{min-height:calc(100dvh - 46px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
@@ -3754,6 +3757,10 @@ body.in-study .studybar .sb-info .left{color:rgba(255,255,255,.85)}
   @media (max-width:699px){.pg-blocks{padding-left:36px}}
   .nb-cards::after{top:-11px;bottom:-11px;left:50%;width:100%;min-width:44px;transform:translateX(-50%)}
   .nb-sugdot::after{inset:-11px}
+  /* El icono de un destacado (26 px; el hueco de 10 px con el texto deja crecer la zona sin taparlo) y el lápiz del nombre (36 px) */
+  .nb-icon,.pr-edit{position:relative}
+  .nb-icon::after{content:"";position:absolute;inset:-9px}
+  .pr-edit::after{content:"";position:absolute;inset:-4px}
   .nb-cards{overflow:visible}
 }
 .fr-cal-m button{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
