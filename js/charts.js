@@ -142,7 +142,7 @@ export function heatmapView(host, log, periodId, width, frozen = new Set(), { go
   let svg = host.querySelector('.hm-svg');
   if (!svg) {
     host.innerHTML = `<div class="hm-wrap"><svg class="hm-days" aria-hidden="true"></svg>
-      <div class="hm-scroll" data-scroll-end tabindex="0" role="region" aria-label="Días estudiados (desliza para ver más)"><svg class="hm-svg" role="img">${days.map(x => `<rect class="hm${x.t === today ? ' hm-today' : ''}" data-k="${x.w * 7 + x.d}"
+      <div class="hm-scroll" data-scroll-end tabindex="0" role="region" aria-label="Días estudiados (desliza para ver más)"><svg class="hm-svg" role="group">${days.map(x => `<rect class="hm${x.t === today ? ' hm-today' : ''}" data-k="${x.w * 7 + x.d}"
         data-tip-v="${plural(x.n, 'repaso', 'repasos')}" data-tip-l="${fmtDate(x.t)}"></rect>`).join('')}<g class="hm-dots"></g><g class="hm-months"></g></svg></div></div>
       <div class="hm-legend"><span>Menos</span>${[0, 1, 2, 3, 4].map(l => `<span class="hm-key l${l}"></span>`).join('')}<span>Más</span><span class="hm-key hm-key-fz"></span><span>comodín</span></div>`;
     svg = host.querySelector('.hm-svg');
@@ -157,8 +157,14 @@ export function heatmapView(host, log, periodId, width, frozen = new Set(), { go
     if (fz) r.setAttribute('data-tip-x', 'Comodín: la racha siguió'); else r.removeAttribute('data-tip-x');
     // Como atributo (para cualquier navegador) y como estilo (para que se anime)
     for (const [k, v] of [['x', q.on ? q.x : q.x - 40], ['y', q.y], ['width', g.cw], ['height', g.ch], ['rx', rx]]) { r.setAttribute(k, v); r.style.setProperty(k, `${v}px`); }
-    r.setAttribute('tabindex', q.on ? '0' : '-1');
+    // Un solo punto de parada con el tabulador (el día que se señaló por última vez, si no hoy); las flechas mueven el día
+    r.setAttribute('tabindex', '-1');
+    if (q.on) { r.setAttribute('role', 'img'); r.setAttribute('aria-label', `${fmtDate(x.t)}: ${plural(x.n, 'repaso', 'repasos')}${fz ? ' (comodín: la racha siguió)' : ''}`); r.removeAttribute('aria-hidden'); }
+    else { r.removeAttribute('role'); r.removeAttribute('aria-label'); r.setAttribute('aria-hidden', 'true'); }
   });
+  const cur = svg.querySelector('rect.hm.is-cur:not(.is-out)') || svg.querySelector('rect.hm.hm-today') || rects[rects.length - 1];
+  svg.querySelectorAll('rect.hm.is-cur').forEach(r => r.classList.remove('is-cur'));
+  if (cur) { cur.classList.add('is-cur'); cur.setAttribute('tabindex', '0'); }
   // Meses y días de la semana
   let months = '', last = -1;
   for (let w = firstShown; w < HM_WEEKS; w++) {
@@ -546,6 +552,22 @@ export function initChartTips() {
   // al desplazar la página el tooltip quedaría descolocado: se oculta
   window.addEventListener('scroll', () => { if (!tip.hidden && Math.abs(window.scrollY - shownAt) > 6) hide(); }, { passive: true });
 }
+
+// Calendario: las flechas cambian de día (izquierda/derecha, de semana; arriba/abajo, de día), Inicio y Fin
+if (typeof document !== 'undefined') document.addEventListener('keydown', e => {
+  const r = e.target.closest?.('rect.hm');
+  if (!r) return;
+  const k = +r.dataset.k, step = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[e.key];
+  const all = [...r.ownerSVGElement.querySelectorAll('rect.hm:not(.is-out)')];
+  const to = step != null ? r.ownerSVGElement.querySelector(`rect.hm[data-k="${k + step}"]:not(.is-out)`)
+    : e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : undefined;
+  if (to === undefined) return;
+  e.preventDefault();
+  if (!to) return;
+  r.setAttribute('tabindex', '-1'); r.classList.remove('is-cur');
+  to.setAttribute('tabindex', '0'); to.classList.add('is-cur');
+  to.focus();
+});
 
 // Lleva el calendario al final (lo más reciente) después de pintarlo
 export function scrollChartsToEnd(root = document) {

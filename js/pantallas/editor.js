@@ -17,25 +17,56 @@ import { go, render } from '../app.js';
 
 /* ===================== hojas (editores) ===================== */
 // side: panel a la derecha (escritorio) u hoja baja (móvil) que deja ver y tocar el apunte de detrás
+// Lo que tenía el foco al abrir la hoja: al cerrarla vuelve ahí
+let sheetOpener = null;
 export function openSheet(html, { full = false, side = false } = {}) {
-  $('#sheetBody').innerHTML = html;
+  const body = $('#sheetBody'), wasOpen = !$('#sheet').hidden;
+  if (!wasOpen) { const a = document.activeElement; sheetOpener = a && a !== document.body && !body.contains(a) ? a : null; }
+  body.innerHTML = html;
   $('#sheet').classList.toggle('sheet-full', full && !side);
   $('#sheet').classList.toggle('sheet-side', side);
   document.documentElement.classList.toggle('side-open', side);
   // Una hoja completa (editar una pregunta) durante la tanda va con los colores de siempre, no los de la tanda
   if (full && document.body.classList.contains('in-study')) document.body.classList.replace('in-study', 'study-sheet');
   $('#sheet').hidden = false;
+  // Diálogo con nombre (su título) y, si tapa la pantalla, lo de detrás inerte: el tabulador no sale de la hoja
+  const h = ['.ed-title > span', 'h1', 'h2', 'h3'].map(q => body.querySelector(q)).find(Boolean);
+  if (h) { h.id ||= 'sheetTitle'; body.setAttribute('aria-labelledby', h.id); body.removeAttribute('aria-label'); }
+  else { body.removeAttribute('aria-labelledby'); body.setAttribute('aria-label', 'Hoja'); }
+  body.setAttribute('aria-modal', side ? 'false' : 'true');
+  body.tabIndex = -1;
+  for (const el of document.querySelectorAll('body > .app, #nav')) el.inert = !side;
   // Con ratón, el cursor en el primer campo de texto (una casilla no: en la hoja de sugerencias devolvía la lista arriba)
   const f = $('#sheetBody').querySelector('input:not([type="checkbox"]):not([type="radio"]),textarea');
   if (f && matchMedia('(hover:hover)').matches) setTimeout(() => f.focus({ preventScroll: true }), 30);
+  else if (!body.contains(document.activeElement)) body.focus({ preventScroll: true });
 }
+// El tabulador da la vuelta dentro de la hoja (lo de detrás está inerte, pero sin esto saldría a la barra del navegador)
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || $('#sheet').hidden || $('#sheet').classList.contains('sheet-side')) return;
+  const body = $('#sheetBody'), a = document.activeElement;
+  if (a && a !== body && a !== document.body && !body.contains(a)) return;
+  const els = [...body.querySelectorAll('a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]')]
+    .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  if (!els.length) { e.preventDefault(); body.focus(); return; }
+  const first = els[0], last = els[els.length - 1];
+  if (e.shiftKey ? (a === first || a === body || !body.contains(a)) : (a === last || !body.contains(a))) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+});
 export function closeSheet() {
   const backToSug = S.edit?.open && S.edit.sugIndex != null && S.sug;
   closeSheetOnly();
   if (backToSug) { S.edit = null; drawSuggestions(); }
 }
 function closeSheetOnly() {
-  $('#sheet').hidden = true; $('#sheetBody').innerHTML = ''; $('#sheet').classList.remove('sheet-full', 'sheet-side');
+  for (const el of document.querySelectorAll('body > .app, #nav')) el.inert = false;
+  const wasIn = $('#sheetBody').contains(document.activeElement) || document.activeElement === document.body;
+  $('#sheet').hidden = true; $('#sheetBody').innerHTML = '';
+  // El foco vuelve a lo que abrió la hoja (en el móvil, no a un campo de texto: sacaría el teclado)
+  const o = sheetOpener; sheetOpener = null;
+  if (wasIn && o?.isConnected && !o.closest('[inert]') && !(o.matches('input,textarea,[contenteditable="true"]') && !matchMedia('(hover:hover)').matches)) o.focus({ preventScroll: true }); $('#sheet').classList.remove('sheet-full', 'sheet-side');
   document.documentElement.classList.remove('side-open');
   if (document.body.classList.contains('study-sheet')) document.body.classList.replace('study-sheet', 'in-study');
   document.querySelectorAll('.nb.is-src').forEach(el => el.classList.remove('is-src'));

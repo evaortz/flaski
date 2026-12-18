@@ -117,7 +117,7 @@ p{margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 a{color:inherit}
-code{font-family:var(--mono);font-size:.88em;background:var(--hover);color:#EB5757;padding:.1em .35em;border-radius:3px}
+code{font-family:var(--mono);font-size:.88em;background:var(--hover);color:var(--red-ink);padding:.1em .35em;border-radius:3px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:4px}
 .muted{color:var(--muted)}
 .small{font-size:14px}
@@ -291,7 +291,7 @@ select::-ms-expand{display:none}
 .chars button{min-width:40px;min-height:40px;border:1px solid var(--line);background:var(--bg);border-radius:var(--r);font-size:17px}
 .chars button:hover{background:var(--hover)}
 .hint{font-size:13px;color:var(--muted);font-weight:400}
-.error{color:#E03E3E;font-size:14px}
+.error{color:var(--red-ink);font-size:14px}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:var(--r);padding:3px;gap:3px;border:1px solid var(--line)}
 .seg button{border:0;background:transparent;border-radius:4px;min-height:34px;font-weight:500;font-size:14px;color:var(--muted)}
 .seg button[aria-pressed="true"]{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px rgba(15,15,15,.1)}
@@ -526,7 +526,7 @@ input.ipick-own{width:72px;min-height:38px;padding:4px 8px;font-size:15px}
 .vl{font-size:12px;color:var(--muted);width:92px;flex:none}
 .diff{font-size:20px;font-weight:600;letter-spacing:.02em;font-family:var(--mono)}
 .d-ok{color:var(--fg)}
-.d-extra{color:#E03E3E;text-decoration:line-through}
+.d-extra{color:var(--red-ink);text-decoration:line-through}
 .d-need{color:var(--tag-green);background:var(--tag-green-bg);border-radius:2px}
 .choices{display:flex;flex-direction:column;gap:8px}
 .choice{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line-strong);background:var(--bg);border-radius:8px;padding:10px 12px;min-height:48px;font-size:16px}
@@ -1627,6 +1627,8 @@ h1,h2,h3,h4,#pgTitle.pg-title,.nb-h1 .nb-text,.nb-h2 .nb-text,.nb-h3 .nb-text,.n
 .hm{fill:var(--hm0)}.hm.l1{fill:var(--hm1)}.hm.l2{fill:var(--hm2)}.hm.l3{fill:var(--hm3)}.hm.l4{fill:var(--hm4)}
 .hm-key{background:var(--hm0)}.hm-key.l1{background:var(--hm1)}.hm-key.l2{background:var(--hm2)}.hm-key.l3{background:var(--hm3)}.hm-key.l4{background:var(--hm4)}
 .hm-host .hm{transition:x .55s cubic-bezier(.3,.7,.2,1),y .55s cubic-bezier(.3,.7,.2,1),width .55s cubic-bezier(.3,.7,.2,1),height .55s cubic-bezier(.3,.7,.2,1),rx .55s,opacity .35s,fill .3s}
+.hm:focus{outline:none}.hm:focus-visible{stroke:var(--accent);stroke-width:2;paint-order:stroke}
+#sheetBody:focus{outline:none}
 .hm-host .hm.is-out{opacity:0;pointer-events:none}
 .hm-host .hm-svg,.hm-host .hm-days{transition:width .55s cubic-bezier(.3,.7,.2,1),height .55s cubic-bezier(.3,.7,.2,1);overflow:hidden}
 .hm-host .hm-wrap{container-type:normal}
