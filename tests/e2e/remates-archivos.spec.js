@@ -32,7 +32,7 @@ test('Markdown: el título con «#» y los apartados con «##»; la página web 
     return { md: pageToMarkdown(p), html: pageToHTML(p) };
   });
   expect(out.md).toBe('# Tema 1\n\n## Apartado\n\nTexto.\n\n### Detalle\n');
-  expect(out.html).toContain('Gochi Hand');
+  expect(out.html).toContain('Mi Letra Script');
   expect(out.html).toContain('Atkinson Hyperlegible');
   expect(out.html).toContain('#2F3DB5');
   expect(out.html).not.toContain('#37352F');

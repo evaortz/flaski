@@ -53,7 +53,7 @@ test('Hoy: cada bloque con sus datos reales @ambos', async ({ page }, info) => {
   const exam = page.locator('#main .p2-exam');
   await expect(exam.locator('.hoy-exam-t small')).toHaveText(/^Examen de Macroeconomía · \d+ \w+$/);
   await expect(exam.locator('.hoy-exam-t b')).toHaveText('faltan 50 días');
-  expect(await exam.locator('.hoy-exam-t b').evaluate(b => getComputedStyle(b).fontFamily)).toMatch(/Gochi|hand/i);
+  expect(await exam.locator('.hoy-exam-t b').evaluate(b => getComputedStyle(b).fontFamily)).toMatch(/Mi Letra/);
   await expect(exam.locator('.hoy-ok')).toHaveText('vas a buen ritmo · ver el plan');
   expect(await exam.evaluate(el => [parseFloat(getComputedStyle(el).borderTopWidth) > 0, parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12])).toEqual([true, true]);
   const [cal, arrow, card] = [await exam.locator('.hoy-cal').boundingBox(), await exam.locator('svg').last().boundingBox(), await exam.boundingBox()];

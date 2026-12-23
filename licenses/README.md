@@ -17,4 +17,5 @@ Flaski (licencia MIT) incluye o usa estos componentes:
 | [Inter](https://rsms.me/inter/) de Rasmus Andersson (`fonts/inter-*`, `css/fonts.css`) | Tipografía de toda la app | SIL Open Font License 1.1 — `inter-OFL.txt` |
 | [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) del Braille Institute (`fonts/`, `css/fonts.css`) | Opción de letra para las tarjetas («Legible») | SIL Open Font License 1.1 — `atkinson-hyperlegible-OFL.txt` |
 | [General Sans](https://www.fontshare.com/fonts/general-sans) de Indian Type Foundry (`fonts/general-sans-*`, `css/fonts.css`) | Ya no se usa en la interfaz (sustituida por Inter) | ITF Free Font License (uso personal y comercial gratuito) — https://www.fontshare.com/licenses/itf-ffl |
+| Mi Letra y Mi Letra Script, la letra de Eva (`fonts/mi-letra.woff2`, `fonts/mi-letra-script.woff2`, `tests/fuente-letra.py`) | Propias |
 | [Gochi Hand](https://fonts.google.com/specimen/Gochi+Hand) de Juan Pablo del Peral (`fonts/gochi-hand-400-latin.woff2`, `css/fonts.css`) | Letra «a mano» de las cifras grandes y los títulos | SIL Open Font License 1.1 — `gochi-hand-OFL.txt` |

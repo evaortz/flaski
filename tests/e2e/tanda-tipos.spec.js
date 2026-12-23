@@ -79,7 +79,7 @@ test('la tanda con una pregunta de cada tipo: todo cabe y salen los 4 botones @a
     if (type === 'typing') {
       const q = page.locator('.front .fld-main');
       await expect(q).toHaveClass(/fld-short/);
-      await expect(q.locator('.fld-v')).toHaveCSS('font-family', /Gochi Hand/);
+      await expect(q.locator('.fld-v')).toHaveCSS('font-family', /Mi Letra/);
       expect(parseFloat(await q.locator('.fld-v').evaluate(el => getComputedStyle(el).fontSize))).toBeGreaterThan(40);
       await expect(page.locator('#typed')).toHaveAttribute('placeholder', 'Escribe la respuesta');
     }

@@ -1,7 +1,7 @@
 // Service worker: guarda la app para que abra rÃ¡pido y sin conexiÃ³n.
 // Cuando cambies cualquier archivo de la app, sube el nÃºmero de versiÃ³n
 // para que los mÃ³viles descarguen la versiÃ³n nueva.
-const VERSION = 'flaski-v264';
+const VERSION = 'flaski-v265';
 const STROKES = 'flaski-strokes-v1';
 const FONTS = 'flaski-fonts-v1';
 const JA = 'flaski-ja-v1';      // datos de japonÃ©s (data/ja/): se guardan la primera vez que se piden
@@ -11,7 +11,7 @@ const SHELL = [
   './css/app.css', './css/fonts.css',
   './fonts/atkinson-400-latin.woff2', './fonts/atkinson-400-latin-ext.woff2', './fonts/atkinson-700-latin.woff2', './fonts/atkinson-700-latin-ext.woff2',
   './fonts/atkinson-400-italic-latin.woff2', './fonts/atkinson-400-italic-latin-ext.woff2', './fonts/atkinson-700-italic-latin.woff2', './fonts/atkinson-700-italic-latin-ext.woff2',
-  './fonts/gochi-hand-400-latin.woff2', './fonts/flaski-uno.woff2', './fonts/inter-latin.woff2', './fonts/inter-latin-ext.woff2',
+  './fonts/gochi-hand-400-latin.woff2', './fonts/mi-letra.woff2', './fonts/mi-letra-script.woff2', './fonts/inter-latin.woff2', './fonts/inter-latin-ext.woff2',
   './fonts/general-sans-500.woff2', './fonts/general-sans-600.woff2', './fonts/general-sans-700.woff2',
   './js/app.js',
   './js/comun.js', './js/pantallas/cuenta.js', './js/pantallas/inicio.js', './js/pantallas/estudio.js', './js/pantallas/mazos.js', './js/pantallas/biblioteca.js', './js/pantallas/explorar.js', './js/pantallas/apuntes.js', './js/pantallas/apuntes-tablas.js', './js/pantallas/apuntes-barra.js', './js/pantallas/apuntes-revisar.js', './js/pantallas/apuntes-pregunta.js', './js/pantallas/apuntes-ayuda.js', './js/pantallas/apuntes-ia.js', './js/pantallas/sugerencias.js', './js/pantallas/sugerencias-mazo.js', './js/pantallas/perfil.js', './js/pantallas/editor.js', './js/pantallas/amigos.js', './js/pantallas/pruebas.js', './js/pantallas/mapa.js', './js/pantallas/apuntes-repaso.js', './js/pantallas/plan.js', './js/pantallas/simulacro.js', './js/pantallas/papelera.js', './js/pantallas/borrar-cuenta.js',

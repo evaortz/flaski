@@ -6,7 +6,7 @@
 .kj-big{width:128px;height:128px;flex:none;border-radius:26px;background:var(--soft);color:var(--fg);font-family:"Klee One",var(--font-ja,serif);font-weight:600;font-size:92px;line-height:1;display:flex;align-items:center;justify-content:center}
 .kj-mean{display:flex;flex-direction:column;gap:4px;min-width:0}
 .kj-mean small{font-size:12px;color:var(--muted)}
-.kj-mean b{font-family:"Gochi Hand",var(--font);font-weight:400;font-size:32px;line-height:1.05}
+.kj-mean b{font-family:var(--font-hand);font-weight:400;font-size:32px;line-height:1.05}
 .kj-box{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:18px;padding:12px 14px}
 .kj-box > small{font-size:12px;color:var(--muted)}
 .kj-pieces,.kj-words{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -16,7 +16,7 @@
 .kj-plus{color:var(--muted)}
 .kj-word{display:inline-flex;flex-direction:column;gap:1px;background:var(--soft);border-radius:12px;padding:6px 10px}
 .kj-word b{font-size:17px;font-weight:500}
-.kj-story{margin:0;font-family:"Gochi Hand",var(--font);font-size:21px;line-height:1.2}
+.kj-story{margin:0;font-family:var(--font-hand);font-size:21px;line-height:1.2}
 .kj-note{margin:0;font-size:12px;color:var(--muted);text-align:center}
 /* Paso 2: el kanji marcado dentro de la palabra */
 .kj-ask{margin:0;font-size:18px}
@@ -32,7 +32,7 @@
 .kj-dots i.on{background:var(--fg);border-color:var(--fg)}
 /* Fin de tanda */
 .kj-done{text-align:left;margin-top:8px}
-.kj-done h3{margin:0 0 4px;font-family:"Gochi Hand",var(--font);font-weight:400;font-size:26px}
+.kj-done h3{margin:0 0 4px;font-family:var(--font-hand);font-weight:400;font-size:26px}
 .kj-done ul{list-style:none;margin:0;padding:0}
 .kj-done li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
 .kj-done li > span:last-child{display:flex;flex-direction:column;gap:3px;min-width:0}
@@ -62,7 +62,7 @@
 .kj-read span[lang]{font-size:16px}
 .kj-confuse{display:flex;align-items:center;gap:12px;border:1.5px dashed #FF9F92;border-radius:16px;padding:10px 12px;font-size:13px}
 .kj-confuse b[lang]{font-family:"Klee One",var(--font-ja,serif);font-size:36px;font-weight:600}
-.kj-story-in{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;font-family:"Gochi Hand",var(--font);font-size:20px;resize:vertical;min-height:72px;background:var(--bg);color:var(--fg)}
+.kj-story-in{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;font-family:var(--font-hand);font-size:20px;resize:vertical;min-height:72px;background:var(--bg);color:var(--fg)}
 /* Hiragana y katakana: la tabla, la ficha y la comparación al confundir dos */
 .kn-entry{margin:0 0 12px}
 .kn-sheet{display:flex;flex-direction:column;gap:14px}
@@ -128,7 +128,7 @@
 .rd h2{margin:0}
 .rd-sum{display:flex;flex-direction:column;gap:10px;background:var(--soft);border-radius:18px;padding:14px 16px}
 .rd-big{display:flex;align-items:baseline;gap:10px}
-.rd-big b{font-family:"Gochi Hand",var(--font);font-weight:400;font-size:48px;line-height:.9}
+.rd-big b{font-family:var(--font-hand);font-weight:400;font-size:48px;line-height:.9}
 .rd-big span{font-size:14px}
 .rd-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px}
 .rd-bar i{display:block;height:100%}
@@ -148,7 +148,7 @@
 button.rd-w{cursor:pointer}
 .rd-new{background:#FFE1DC;border-bottom:2px solid #FF9F92;border-radius:3px;color:#4A1410}
 .rd-learning.rd-w{border-bottom:3px solid #FFC36B}
-.rd-h{margin:6px 0 0;font-family:"Gochi Hand",var(--font);font-weight:400;font-size:26px}
+.rd-h{margin:6px 0 0;font-family:var(--font-hand);font-weight:400;font-size:26px}
 .rd-list{list-style:none;margin:0;padding:0}
 .rd-list button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .rd-list b{font-size:20px;font-weight:500;min-width:64px}
@@ -190,7 +190,7 @@ button.rd-w{cursor:pointer}
 .jin h2{margin:0;max-width:16ch}
 .jin p{margin:0;line-height:1.5}
 .jin-pct{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:20px;background:#1F2A8A;color:#FFFFFF}
-.jin-pct b{font-family:"Gochi Hand",var(--font);font-weight:400;font-size:50px;line-height:.85;white-space:nowrap}
+.jin-pct b{font-family:var(--font-hand);font-weight:400;font-size:50px;line-height:.85;white-space:nowrap}
 .jin-pct > span{display:flex;flex-direction:column;gap:6px;flex:1;font-size:13px}
 .jin-bar{display:block;height:8px;border-radius:4px;background:#2F3DB5;overflow:hidden}
 .jin-bar i{display:block;height:100%;background:#FFFFFF}
@@ -204,7 +204,7 @@ button.rd-w{cursor:pointer}
 .jin-btns .link{min-height:44px}
 /* Simulacro · la nota como en el JLPT (en el azul del simulacro) */
 .sm-jl{display:flex;flex-direction:column;gap:12px;margin:6px 0 18px}
-.sm-jl-v{margin:0;font-family:"Gochi Hand",var(--font);font-size:32px;line-height:1}
+.sm-jl-v{margin:0;font-family:var(--font-hand);font-size:32px;line-height:1}
 .sm-jl-t{margin:0;font-size:14px}.sm-jl-t b{font-size:22px}
 .sm-jl-part{display:flex;flex-direction:column;gap:6px}
 .sm-jl-part > div{display:flex;justify-content:space-between;gap:10px;font-size:14px}
