@@ -8,7 +8,9 @@ const PORT = 8124;
 export default defineConfig({
   testDir: '.',
   testMatch: ['capturas.spec.js'],
-  workers: 1,
+  workers: 4,
+  fullyParallel: true,
+  expect: { timeout: 10000 },
   reporter: [['list']],
   use: {
     baseURL: `http://localhost:${PORT}`,
