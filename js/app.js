@@ -13,6 +13,7 @@ import { loadSnapshot, deleteSnapshot, lastUser, forgetUser } from './snapshot.j
 import { parsePasted } from './notes.js';
 import { formatCode, parseInvite } from './friends.js';
 import { setRemote as setImageRemote } from './media.js';
+import { dropPush } from './push.js';
 import { selOffsets } from './liveedit.js';
 import { newBlock, blockId, shortcut, pageTitle, TABLE_TEMPLATE, pageToMarkdown, isEmptyPage } from './pages.js';
 import { chime } from './feel.js';
@@ -28,7 +29,7 @@ import { placeTblHandles, openTblMenu, closeTblMenu, tableEd, saveGrid, tableAct
 import { notesHelpSheet, showHelpTab } from './pantallas/apuntes-ayuda.js';
 import { aiCardsSheet, aiCopyOpts, previewCardsForPage, previewPastedPage, aiImport } from './pantallas/apuntes-ia.js';
 import { setSugHidden, openSuggestions, refreshSuggestions, drawSuggestions, hideSuggestion, swapSuggestion, scheduleSugMarks, paintSugMarks, redrawSuggestions, openSugEditor, saveSugEditor, readSugEdit, createSuggested } from './pantallas/sugerencias.js';
-import { renderProfile, renderStats, getPref, setPref, savePrefsSoon, seg, sw, numIn, PUSH_ASK, pushAllow, setRemind, renderSettings, prefChanged, backupData, restoreBackup, saveProfileForm, nameSheet, creditsSheet, clearSettingFind } from './pantallas/perfil.js';
+import { renderProfile, renderStats, getPref, setPref, savePrefsSoon, seg, sw, numIn, PUSH_ASK, pushAllow, pushAutoSync, setRemind, renderSettings, prefChanged, backupData, restoreBackup, saveProfileForm, nameSheet, creditsSheet, clearSettingFind } from './pantallas/perfil.js';
 import { qsCheck, qsSkip, qsInsert, rvOn, readOn, setReadMode, startReview, stopReview, rvReveal, rvGrade, rvMake, rvKey, rvLeave, rvOffer, rvMakePending } from './pantallas/apuntes-repaso.js';
 import { focusPageBlock } from './pantallas/apuntes.js';
 import { tipDone } from './pantallas/apuntes-barra.js';
@@ -865,7 +866,8 @@ document.addEventListener('click', async e => {
     }
     case 'signout': {
       const uid = S.uid;
-      try { await api.auth.signOut(); } catch (err) { return fail(err); }
+      if (api.push) await dropPush(api.push);
+      try { await api.auth.signOut(); } catch (err) { pushAutoSync(); return fail(err); }
       // La copia para abrir sin conexión no se queda en el dispositivo al cerrar sesión
       deleteSnapshot(uid); forgetUser(); setImageRemote(null);
       return;

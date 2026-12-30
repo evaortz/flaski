@@ -406,6 +406,7 @@ export const social = {
 export function imageStore(uid) {
   const bucket = () => sb.storage.from('media');
   return {
+    uid,
     async upload(id, blob) {
       const { error } = await bucket().upload(`${uid}/${id}`, blob, { upsert: true, contentType: blob.type || 'image/webp', cacheControl: '31536000' });
       if (error) throw error;

@@ -21,6 +21,7 @@ import { isEmptyPage, pageContent } from '../pages.js';
 import { suggestCards } from '../suggest.js';
 import { openNews, NEWS_VERSION, NEWS_ALWAYS, hasNews } from '../news.js';
 import { setRemote as setImageRemote, storeImage, flushUploads } from '../media.js';
+import { dropPush } from '../push.js';
 import { $, main, S, esc, toast, errMsg, fail, counts, fold, plain } from '../comun.js';
 import { splitTrash, purgeExpired } from './papelera.js';
 import { nativeLang, langLabel, getType } from './estudio.js';
@@ -649,6 +650,9 @@ document.addEventListener('visibilitychange', () => {
 export function onSignedOut() {
   // Los cambios sin enviar se quedan guardados con la cuenta: se envían la próxima vez que entre
   api.offline?.stop();
+  setImageRemote(null);
+  // (también si la sesión se cerró desde otro dispositivo: aquí ya no llegan sus avisos)
+  if (api.push) dropPush();
   clearTimeout(snapTimer);
   clearInterval(newsWait); newsWait = 0;   // las Novedades que esperaban a que cerraras la bienvenida, ya no
   Object.assign(S, { uid: null, email: '', name: '', decks: new Map(), folders: new Map(), tags: new Map(), types: new Map(), cards: new Map(), progress: new Map(), log: {}, events: [], view: 'home', folderId: null, session: null, pub: null, loading: true, authMode: 'signin', fromCache: false, pending: 0, pages: new Map(), pageId: null, friends: null });

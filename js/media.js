@@ -65,26 +65,30 @@ async function putRec(rec) {
 const allRecs = () => tx('readonly', s => s.getAll()).then(list => list.map(fromRec));
 
 /* ---------------- Nube ---------------- */
-// remote: { upload(id, blob), download(id) → Blob|null } o null (sin cuenta)
+// remote: { uid, upload(id, blob), download(id) → Blob|null } o null (sin cuenta)
 let remote = null;
 export function setRemote(r) { remote = r; if (r) flushUploads(); }
 
 // Sube lo que se añadió sin conexión. Devuelve cuántas quedan pendientes.
 let flushing = null;
+// Solo las de la cuenta que está dentro: las que otra persona añadió sin conexión en este dispositivo esperan a que vuelva
+// a entrar (las de antes de apuntar la cuenta, sin uid, se suben como siempre)
 export function flushUploads() {
-  if (!remote) return Promise.resolve(0);
+  const r = remote;
+  if (!r) return Promise.resolve(0);
   if (flushing) return flushing;
   flushing = (async () => {
     let left = 0;
     try {
       for (const rec of await allRecs()) {
-        if (!rec.pending) continue;
-        try { await remote.upload(rec.id, rec.blob); await putRec({ ...rec, pending: false }); }
+        if (!rec.pending || (rec.uid && rec.uid !== r.uid)) continue;
+        if (remote !== r) break;   // se ha cerrado la sesión a medias
+        try { await r.upload(rec.id, rec.blob); await putRec({ ...rec, pending: false }); }
         catch { left++; }
       }
     } catch {}
     return left;
-  })().finally(() => { flushing = null; });
+  })().finally(() => { flushing = null; if (remote && remote !== r) flushUploads(); });
   return flushing;
 }
 if (typeof window !== 'undefined') window.addEventListener('online', () => flushUploads());
@@ -114,7 +118,7 @@ export async function addImage(file) {
   const blob = await compress(file);
   if (blob.size > 8e6) throw new Error('La imagen es demasiado grande (máximo 8 MB)');
   const id = newImageId();
-  await putRec({ id, blob, pending: !!remote });
+  await putRec({ id, blob, pending: !!remote, uid: remote?.uid });
   urls.set(id, URL.createObjectURL(blob));
   if (remote) flushUploads();
   return id;
@@ -128,7 +132,7 @@ export const imageType = name => EXT[String(name).split('.').pop().toLowerCase()
 export async function storeImage(id, bytes, type) {
   let blob = new Blob([bytes], { type });
   try { blob = await compress(blob); } catch {}   // si el navegador no sabe abrirla, tal cual
-  try { await putRec({ id, blob, pending: !!remote }); }
+  try { await putRec({ id, blob, pending: !!remote, uid: remote?.uid }); }
   catch (e) {
     console.warn('No se ha podido guardar la imagen', id, e);
     if (!urls.has(id)) urls.set(id, URL.createObjectURL(blob));

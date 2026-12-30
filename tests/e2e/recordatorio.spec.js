@@ -88,3 +88,26 @@ test('si no se permite, la tarjeta se va y lo explica', async ({ page }) => {
   await expect(page.locator('#pushAsk')).toHaveCount(0);
   expect(sent(srv, 'push_subs').length).toBe(0);
 });
+
+// Al cerrar sesión, este dispositivo deja de recibir los avisos de esa cuenta: se quita de la nube (antes de salir) y del navegador
+test('cerrar sesión quita los avisos de este dispositivo', async ({ page }) => {
+  const srv = await cloudWithPush(page, 'granted', 'granted');
+  await expect.poll(() => sent(srv, 'push_subs').length).toBe(1);   // ya permitidos: se suscribe al entrar
+  await page.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'signout'; b.id = 'salir'; document.body.append(b); b.click(); });
+  await expect(page.locator('form[data-form="signin"]')).toBeVisible();
+  expect(sent(srv, 'push_subs').map(w => w[0])).toEqual(['POST', 'DELETE']);
+  expect(await page.evaluate(async () => (await (await navigator.serviceWorker.ready).pushManager.getSubscription()))).toBeNull();
+});
+
+test('si la suscripción era de otra cuenta que usó este dispositivo, se cambia por una nueva', async ({ page }) => {
+  const r = await page.goto('/').then(() => page.evaluate(async () => {
+    let n = 0, sub = null; const log = [];
+    const make = () => { const endpoint = 'https://push.example/' + (++n); return { endpoint, toJSON: () => ({ endpoint, keys: { p256dh: 'P', auth: 'A' } }), unsubscribe: async () => { log.push('baja ' + endpoint); sub = null; return true; } }; };
+    sub = make();
+    Object.defineProperty(ServiceWorkerContainer.prototype, 'ready', { get: () => Promise.resolve({ pushManager: { getSubscription: async () => sub, subscribe: async () => (sub = make()) } }) });
+    const { syncPush } = await import('/js/push.js');
+    await syncPush({ daily: true, cheers: true, time: '20:00' }, { save: async row => { if (row.endpoint.endsWith('/1')) throw Object.assign(new Error('new row violates row-level security policy'), { code: '42501' }); log.push('alta ' + row.endpoint); } });
+    return log;
+  }));
+  expect(r).toEqual(['baja https://push.example/1', 'alta https://push.example/2']);
+});

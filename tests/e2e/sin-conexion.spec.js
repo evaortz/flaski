@@ -193,3 +193,24 @@ test('sin red, en la tanda el aviso no se monta encima del título ni mueve la t
   srv.reachable = true;
   await context.setOffline(false);
 });
+
+// Dos personas en el mismo dispositivo: la imagen que una añadió sin conexión no se sube a la carpeta de la otra
+test('una imagen pendiente de otra cuenta espera a que vuelva a entrar esa cuenta', async ({ page }) => {
+  await page.goto('/');
+  const r = await page.evaluate(async () => {
+    const m = await import('/js/media.js'), up = [];
+    const store = (uid, on) => ({ uid, upload: async id => { if (!on.v) throw new Error('sin red'); up.push(`${uid}/${id}`); }, download: async () => null });
+    const net = { v: false };
+    m.setRemote(store('ana', net));
+    await m.storeImage('imagendeana', new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'image/svg+xml');
+    const left = await m.flushUploads();
+    m.setRemote(null);
+    net.v = true;
+    m.setRemote(store('bea', net)); await m.flushUploads();
+    const conBea = [...up];
+    m.setRemote(null);
+    m.setRemote(store('ana', net)); await m.flushUploads();
+    return { left, conBea, conAna: up };
+  });
+  expect(r).toEqual({ left: 1, conBea: [], conAna: ['ana/imagendeana'] });
+});

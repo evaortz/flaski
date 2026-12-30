@@ -922,8 +922,8 @@ Revisión de toda la app buscando fallos (datos y sincronización, Plan y CSS, p
 14. **Deshacer en el Plan entre dispositivos** (`plan-guardar.js:undoTo`): lo añadido queda con marca `deleted` y lo que vuelve, con fecha de ahora.
 
 **Sin arreglar (y por qué)**
-- **Imágenes pendientes y cambio de cuenta** (`media.js`): una imagen añadida sin red por A se sube a la carpeta de B si B entra después en el mismo dispositivo. Habría que guardar el `uid` en cada imagen pendiente.
-- **Recordatorios y cambio de cuenta** (`push_subs`): al cerrar sesión no se quita la suscripción; B no recibe avisos y A los recibe en el dispositivo de B. Llamar a `push.remove` al cerrar sesión.
+- **Imágenes pendientes y cambio de cuenta** — HECHO (v267): cada imagen pendiente lleva el `uid` de su cuenta y solo se sube con ella dentro.
+- **Recordatorios y cambio de cuenta** — HECHO (v267): `dropPush` (`push.js`) quita la suscripción al cerrar sesión, y si la del navegador era de otra cuenta se cambia por una nueva.
 - **Contador del día doble** (`outbox.js` + `bump_review_log`): si la respuesta del servidor se pierde, el +1 se reintenta. Raro; necesita un id por repaso.
 - **Lista pública dentro de una carpeta en la papelera** sigue en Explorar (la política solo mira `decks.deleted_at`).
 - **`profiles` visible para todos** (`schema.sql:205`, `using (true)`): cualquier cuenta puede listar nombres de todas. Restringirlo afecta a Explorar y Amigos: necesita SQL nuevo y pensarlo.

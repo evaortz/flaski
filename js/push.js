@@ -46,6 +46,24 @@ export async function syncPush({ daily, cheers, time }, api) {
     if (perm !== 'granted') throw new Error(perm === 'denied' ? 'denied' : 'dismissed');
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(KEY) });
   }
-  const j = sub.toJSON();
-  await api.save({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ...parts(time), tz: zone(), daily: !!daily, cheers: !!cheers });
+  const save = s => { const j = s.toJSON(); return api.save({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ...parts(time), tz: zone(), daily: !!daily, cheers: !!cheers }); };
+  try { await save(sub); }
+  catch (e) {
+    // La suscripción es de otra cuenta que usó este dispositivo: una nueva (y la suya deja de recibir aquí)
+    if (e?.code !== '42501') throw e;
+    await sub.unsubscribe();
+    await save(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(KEY) }));
+  }
+}
+// Al cerrar sesión: este dispositivo deja de recibir los avisos de esa cuenta. Se quita de la nube (con api, mientras la
+// sesión sigue abierta) y del navegador; si no se puede, no estorba para salir
+export async function dropPush(api = null) {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  const wait = new Promise(r => setTimeout(r, 1500));
+  await Promise.race([wait, (async () => {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!sub) return;
+    if (api) await Promise.race([wait, api.remove(sub.endpoint).catch(() => {})]);
+    await sub.unsubscribe();
+  })().catch(() => {})]);
 }
