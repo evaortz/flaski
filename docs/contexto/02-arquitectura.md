@@ -107,7 +107,9 @@ Los módulos marcados «sin dependencias de la interfaz» en su cabecera se prue
 
 - `VERSION = 'flaski-vNN'` (subir en cada cambio de archivos servidos) y `SHELL` con todo lo que la app necesita para
   arrancar sin red (incluidas las fuentes `.woff2`). `tests/unit/sw.test.js` falla si falta un módulo importado.
-- Estrategia: archivos propios **red primero**, caché si falla; trazos de kanji de jsDelivr en caché aparte
+- Estrategia: lo de la misma versión (módulos y estilos con `?v=` igual que `VERSION`, y las fuentes) **sale de la copia guardada sin pedirlo a la red**;
+  la página (`/`) va a la red, con la copia si no contesta en 3 s; lo demás, **red primero**, caché si falla. Por eso, sin subir
+  `VERSION` un cambio no se ve. Prueba con el SW de verdad: `e2e/arranque.spec.js`. Trazos de kanji de jsDelivr en caché aparte
   (`flaski-strokes-v1`), nunca se borran. Las e2e bloquean el SW (`serviceWorkers: 'block'`).
 
 ## Tipografía (`css/fonts.css` + tokens)

@@ -22,7 +22,7 @@ const PANTALLAS = {
   perfil: ['perfil-ajustes', 'datos', 'pantallas', 'recordatorio'],
   amigos: ['amigos'],
   papelera: ['papelera'],
-  nube: ['sin-conexion', 'sincronizar', 'actualizar', 'errores', 'modo-pruebas'],
+  nube: ['arranque', 'sin-conexion', 'sincronizar', 'actualizar', 'errores', 'modo-pruebas'],
   aspecto: ['contraste', 'desborde', 'tactil', 'logo', 'repaso-25oct', 'apunte-ancho'],
 };
 // Qué pantallas toca cada archivo de la app (por el principio de su ruta)

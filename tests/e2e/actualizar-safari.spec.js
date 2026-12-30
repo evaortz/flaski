@@ -17,7 +17,7 @@ test('Safari: un módulo de otra versión (le falta lo que otro importa): se rec
     return route.fulfill({ contentType: 'text/javascript', headers: { 'cache-control': 'no-store' }, body: old });
   });
   let loads = 0;
-  page.on('load', () => loads++);
+  page.on('framenavigated', f => { if (f === page.mainFrame()) loads++; });
   await page.goto('/');
   await expect(page.locator('#main')).toContainText('Todavía no tienes listas', { timeout: 15000 });
   expect(loads).toBe(2);

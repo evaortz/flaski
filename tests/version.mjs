@@ -42,6 +42,8 @@ ${END}`;
     html = html.replace(/<link rel="modulepreload" href="[^"]+">\n?/g, '');
     html = first >= 0 ? `${html.slice(0, first)}${block}\n${html.slice(first)}` : html.replace('</head>', `${block}\n</head>`);
   }
+  // Los estilos, con la misma versión (así salen de la copia guardada; ver sw.js)
+  html = html.replace(/href="(css\/[\w-]+\.css)(\?v=\d+)?"/g, `href="$1?v=${v}"`);
   // La app arranca con un import (así pasa por el import map)
   html = html.replace(/<script type="module"( src="js\/app\.js[^"]*")?>(import '\.\/js\/app\.js';)?<\/script>/, `<script type="module">import './js/app.js';</script>`);
   return { html, v, mods };

@@ -18,7 +18,7 @@ async function setup(page, file, broken) {
     return route.fulfill(broken);
   });
   let loads = 0;
-  page.on('load', () => loads++);
+  page.on('framenavigated', f => { if (f === page.mainFrame()) loads++; });
   return () => loads;
 }
 
@@ -42,7 +42,7 @@ test('si sigue fallando no se queda recargando sin parar', async ({ page }) => {
   await page.unroute('**/js/pantallas/biblioteca.js*');
   await page.route('**/js/pantallas/biblioteca.js*', route => route.fulfill({ status: 404, body: 'not found' }));
   let loads = 0;
-  page.on('load', () => loads++);
+  page.on('framenavigated', f => { if (f === page.mainFrame()) loads++; });
   await page.goto('/');
   await page.waitForTimeout(2500);
   expect(loads).toBeLessThanOrEqual(2);
